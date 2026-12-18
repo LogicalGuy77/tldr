@@ -1,0 +1,357 @@
+import { MsEdgeTTS, OUTPUT_FORMAT } from "msedge-tts";
+import { parseBuffer } from "music-metadata";
+import type {
+  NarratorTone,
+  ResolvedTtsProvider,
+  TtsProviderChoice,
+  WordTiming,
+} from "./schema";
+
+export interface SynthesisResult {
+  audioBuffer: Buffer;
+  durationSec: number;
+  provider: ResolvedTtsProvider;
+  voiceName: string;
+  wordTimings: WordTiming[];
+}
+
+function escapeXmlForSsml(input: string): string {
+  return input
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+function cleanSpokenText(text: string): string {
+  return text
+    .replace(/\s+/g, " ")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/->/g, " to ")
+    .trim();
+}
+
+async function measureMp3DurationSec(buffer: Buffer, fallbackText: string): Promise<number> {
+  try {
+    const metadata = await parseBuffer(buffer, { mimeType: "audio/mpeg" });
+    if (metadata.format.duration && metadata.format.duration > 0.2) {
+      return metadata.format.duration;
+    }
+  } catch {
+    // Fallback to byte-rate / word-rate heuristic
+  }
+  const words = fallbackText.split(/\s+/).filter(Boolean).length;
+  return Math.max(1.8, words / 2.6);
+}
+
+function buildWordsFromCharAlignment(
+  characters: string[],
+  starts: number[],
+  ends: number[]
+): WordTiming[] {
+  const words: WordTiming[] = [];
+  let current = "";
+  let wordStart = -1;
+  let wordEnd = 0;
+
+  for (let i = 0; i < characters.length; i++) {
+    const ch = characters[i];
+    const s = starts[i] ?? wordEnd;
+    const e = ends[i] ?? s;
+
+    if (/\s/.test(ch)) {
+      if (current.length > 0) {
+        words.push({ word: current, startSec: wordStart, endSec: wordEnd });
+        current = "";
+        wordStart = -1;
+      }
+    } else {
+      if (wordStart < 0) wordStart = s;
+      current += ch;
+      wordEnd = Math.max(e, wordStart + 0.04);
+    }
+  }
+
+  if (current.length > 0 && wordStart >= 0) {
+    words.push({ word: current, startSec: wordStart, endSec: wordEnd });
+  }
+
+  return words;
+}
+
+async function synthesizeElevenLabs(
+  text: string,
+  tone: NarratorTone
+): Promise<SynthesisResult> {
+  const apiKey = process.env.ELEVENLABS_API_KEY?.trim();
+  if (!apiKey) {
+    throw new Error("ELEVENLABS_API_KEY not configured");
+  }
+
+  // Default warm documentary voices (overridable via ELEVENLABS_VOICE_ID)
+  const voiceId =
+    process.env.ELEVENLABS_VOICE_ID?.trim() ||
+    (tone === "staff_engineer" ? "TxGEqnHWrfWFTfGW9XjX" : "pNInz6obpgDQGcFmaJgB");
+
+  const res = await fetch(
+    `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}/with-timestamps`,
+    {
+      method: "POST",
+      headers: {
+        "xi-api-key": apiKey,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        text,
+        model_id: "eleven_flash_v2_5",
+        output_format: "mp3_44100_128",
+        voice_settings: {
+          stability: 0.55,
+          similarity_boost: 0.78,
+          style: 0.15,
+        },
+      }),
+      signal: AbortSignal.timeout(20_000),
+    }
+  );
+
+  if (!res.ok) {
+    const detail = await res.text().catch(() => "");
+    throw new Error(`ElevenLabs HTTP ${res.status}: ${detail.slice(0, 160)}`);
+  }
+
+  const data = (await res.json()) as {
+    audio_base64: string;
+    alignment?: {
+      characters: string[];
+      character_start_times_seconds: number[];
+      character_end_times_seconds: number[];
+    };
+  };
+
+  const audioBuffer = Buffer.from(data.audio_base64, "base64");
+  const wordTimings = data.alignment
+    ? buildWordsFromCharAlignment(
+        data.alignment.characters,
+        data.alignment.character_start_times_seconds,
+        data.alignment.character_end_times_seconds
+      )
+    : [];
+
+  const durationSec = await measureMp3DurationSec(audioBuffer, text);
+
+  return {
+    audioBuffer,
+    durationSec,
+    provider: "elevenlabs",
+    voiceName: `ElevenLabs (${voiceId.slice(0, 8)})`,
+    wordTimings,
+  };
+}
+
+async function synthesizeDeepgram(
+  text: string,
+  tone: NarratorTone
+): Promise<SynthesisResult> {
+  const apiKey = process.env.DEEPGRAM_API_KEY?.trim();
+  if (!apiKey) {
+    throw new Error("DEEPGRAM_API_KEY not configured");
+  }
+
+  const model =
+    process.env.DEEPGRAM_TTS_MODEL?.trim() ||
+    (tone === "executive_pitch" ? "aura-2-orion-en" : "aura-2-apollo-en");
+
+  const res = await fetch(
+    `https://api.deepgram.com/v1/speak?model=${encodeURIComponent(model)}&encoding=mp3`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Token ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ text }),
+      signal: AbortSignal.timeout(20_000),
+    }
+  );
+
+  if (!res.ok) {
+    const detail = await res.text().catch(() => "");
+    throw new Error(`Deepgram HTTP ${res.status}: ${detail.slice(0, 160)}`);
+  }
+
+  const audioBuffer = Buffer.from(await res.arrayBuffer());
+  const durationSec = await measureMp3DurationSec(audioBuffer, text);
+
+  return {
+    audioBuffer,
+    durationSec,
+    provider: "deepgram",
+    voiceName: model,
+    wordTimings: [],
+  };
+}
+
+function pickEdgeVoice(tone: NarratorTone): string {
+  switch (tone) {
+    case "staff_engineer":
+      return "en-US-BrianNeural";
+    case "executive_pitch":
+      return "en-US-ChristopherNeural";
+    case "3b1b_intuitive":
+    default:
+      return "en-US-AndrewNeural";
+  }
+}
+
+async function synthesizeEdgeOnce(
+  text: string,
+  voiceName: string
+): Promise<SynthesisResult> {
+  const tts = new MsEdgeTTS({
+    connectionTimeoutMs: 8000,
+    synthesisTimeoutMs: 25000,
+  });
+
+  try {
+    await tts.setMetadata(voiceName, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3, {
+      wordBoundaryEnabled: true,
+    });
+
+    const escaped = escapeXmlForSsml(text);
+    // Calm, deliberate documentary pacing (-4% rate)
+    const { audioStream, metadataStream } = tts.toStream(escaped, { rate: "-4%" });
+
+    const audioChunks: Buffer[] = [];
+    const wordTimings: WordTiming[] = [];
+
+    metadataStream?.on("data", (chunk: Buffer) => {
+      try {
+        const parsed = JSON.parse(chunk.toString("utf8")) as {
+          Metadata?: Array<{
+            Type?: string;
+            Data?: {
+              Offset?: number;
+              Duration?: number;
+              text?: { Text?: string };
+            };
+          }>;
+        };
+        for (const item of parsed.Metadata ?? []) {
+          if (item.Type === "WordBoundary" && item.Data?.text?.Text) {
+            const startSec = (item.Data.Offset ?? 0) / 10_000_000;
+            const durSec = Math.max((item.Data.Duration ?? 0) / 10_000_000, 0.04);
+            wordTimings.push({
+              word: item.Data.text.Text,
+              startSec,
+              endSec: startSec + durSec,
+            });
+          }
+        }
+      } catch {
+        // Ignore partial non-JSON chunks
+      }
+    });
+
+    await new Promise<void>((resolve, reject) => {
+      let settled = false;
+      const done = () => {
+        if (!settled) {
+          settled = true;
+          resolve();
+        }
+      };
+      const fail = (err: Error) => {
+        if (!settled) {
+          settled = true;
+          reject(err);
+        }
+      };
+      audioStream.on("data", (c: Buffer) => audioChunks.push(c));
+      audioStream.once("end", done);
+      audioStream.once("close", done);
+      audioStream.once("error", fail);
+    });
+
+    const audioBuffer = Buffer.concat(audioChunks);
+    if (audioBuffer.length < 512) {
+      throw new Error("Edge TTS returned empty audio stream");
+    }
+
+    const durationSec = await measureMp3DurationSec(audioBuffer, text);
+
+    return {
+      audioBuffer,
+      durationSec,
+      provider: "edge_tts",
+      voiceName,
+      wordTimings,
+    };
+  } finally {
+    tts.close();
+  }
+}
+
+async function synthesizeEdgeWithRetry(
+  text: string,
+  tone: NarratorTone
+): Promise<SynthesisResult> {
+  const voice = pickEdgeVoice(tone);
+  try {
+    return await synthesizeEdgeOnce(text, voice);
+  } catch {
+    // One clean retry with reliable AndrewNeural voice
+    return await synthesizeEdgeOnce(text, "en-US-AndrewNeural");
+  }
+}
+
+export async function synthesizeNarration(
+  rawText: string,
+  tone: NarratorTone,
+  choice: TtsProviderChoice = "auto"
+): Promise<SynthesisResult> {
+  const text = cleanSpokenText(rawText);
+  if (!text) {
+    throw new Error("Cannot synthesize empty narration text.");
+  }
+
+  const attempts: Array<() => Promise<SynthesisResult>> = [];
+
+  if (choice === "elevenlabs") {
+    attempts.push(
+      () => synthesizeElevenLabs(text, tone),
+      () => synthesizeDeepgram(text, tone),
+      () => synthesizeEdgeWithRetry(text, tone)
+    );
+  } else if (choice === "deepgram") {
+    attempts.push(
+      () => synthesizeDeepgram(text, tone),
+      () => synthesizeEdgeWithRetry(text, tone)
+    );
+  } else if (choice === "edge_tts") {
+    attempts.push(() => synthesizeEdgeWithRetry(text, tone));
+  } else {
+    // "auto": ElevenLabs (if key set) -> Deepgram (if key set) -> Free Edge-TTS ($0)
+    if (process.env.ELEVENLABS_API_KEY?.trim()) {
+      attempts.push(() => synthesizeElevenLabs(text, tone));
+    }
+    if (process.env.DEEPGRAM_API_KEY?.trim()) {
+      attempts.push(() => synthesizeDeepgram(text, tone));
+    }
+    attempts.push(() => synthesizeEdgeWithRetry(text, tone));
+  }
+
+  let lastError: unknown;
+  for (const run of attempts) {
+    try {
+      return await run();
+    } catch (err) {
+      lastError = err;
+    }
+  }
+
+  throw lastError instanceof Error
+    ? lastError
+    : new Error("All TTS providers failed to synthesize audio.");
+}

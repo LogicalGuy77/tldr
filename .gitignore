@@ -1,0 +1,26 @@
+# Dependencies
+/node_modules
+/.pnp
+.pnp.js
+
+# Next.js build
+/.next/
+/out/
+/build
+
+# Runtime generated projects, audio, and MP4 exports
+/data/
+
+# Local secrets (NEVER commit!)
+.env
+.env*.local
+.env.production
+
+# Logs & OS artifacts
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+.DS_Store
+*.pem
+*.tsbuildinfo
+next-env.d.ts

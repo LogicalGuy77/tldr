@@ -1,0 +1,727 @@
+import React from "react";
+import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
+import type { Act, ArchEdge, ArchNode, Beat, VideoPlan } from "@/lib/schema";
+import {
+  B1B,
+  buildSmoothEdgePath,
+  clamp01,
+  easeInOutCubic,
+  easeOutCubic,
+  getEdgePoints,
+  polylineLength,
+  sampleSmoothEdge,
+  type CameraState,
+} from "../theme";
+
+interface LivingArchitectureGraphProps {
+  plan: VideoPlan;
+  camera: CameraState;
+  activeAct: Act;
+  activeBeat: Beat;
+  actLocalFrame: number;
+  visibilityOpacity: number;
+  backgroundBlurPx?: number;
+}
+
+function formatCleanPath(filePath: string): string {
+  const parts = filePath.split("/").filter(Boolean);
+  if (parts.length <= 2) return filePath;
+  const tail = `${parts[parts.length - 2]}/${parts[parts.length - 1]}`;
+  return tail.length <= 28 ? tail : parts[parts.length - 1].slice(0, 26);
+}
+
+function renderRoleIcon(node: ArchNode, x: number, y: number, color: string) {
+  const hay = `${node.label} ${node.role} ${node.filePath}`.toLowerCase();
+  if (/api|server|http|route|endpoint|gateway|cli|entry/.test(hay)) {
+    return (
+      <g transform={`translate(${x}, ${y})`} stroke={color} strokeWidth={1.8} fill="none">
+        <rect x={-9} y={-8} width={18} height={6} rx={1.5} />
+        <rect x={-9} y={1} width={18} height={6} rx={1.5} />
+        <circle cx={-5} cy={-5} r={1} fill={color} />
+        <circle cx={-5} cy={4} r={1} fill={color} />
+      </g>
+    );
+  }
+  if (/auth|guard|gate|middleware|filter|policy|valid/.test(hay)) {
+    return (
+      <g transform={`translate(${x}, ${y})`} stroke={color} strokeWidth={1.8} fill="none">
+        <path d="M 0 -9 L 8 -5 V 1 C 8 6 4 9 0 10 C -4 9 -8 6 -8 1 V -5 Z" />
+      </g>
+    );
+  }
+  if (/sched|queue|batch|router|dispatch|orchestr|control/.test(hay)) {
+    return (
+      <g transform={`translate(${x}, ${y})`} stroke={color} strokeWidth={1.8} fill="none">
+        <path d="M 0 -8 L 9 -3 L 0 2 L -9 -3 Z" />
+        <path d="M -9 2 L 0 7 L 9 2" />
+      </g>
+    );
+  }
+  if (/cache|store|db|state|kv|memory|block|storage|snapshot/.test(hay)) {
+    return (
+      <g transform={`translate(${x}, ${y})`} stroke={color} strokeWidth={1.8} fill="none">
+        <ellipse cx={0} cy={-6} rx={8} ry={3} />
+        <path d="M -8 -6 V 5 C -8 7 8 7 8 5 V -6" />
+        <path d="M -8 -0.5 C -8 1.5 8 1.5 8 -0.5" />
+      </g>
+    );
+  }
+  return (
+    <g transform={`translate(${x}, ${y})`} stroke={color} strokeWidth={1.8} fill="none">
+      <rect x={-6} y={-6} width={12} height={12} rx={2} />
+      <path d="M -3 -9 V -6 M 3 -9 V -6 M -3 6 V 9 M 3 6 V 9 M -9 -3 H -6 M -9 3 H -6 M 6 -3 H 9 M 6 3 H 9" />
+    </g>
+  );
+}
+
+export const LivingArchitectureGraph: React.FC<LivingArchitectureGraphProps> = ({
+  plan,
+  camera,
+  activeAct,
+  activeBeat,
+  actLocalFrame,
+  visibilityOpacity,
+  backgroundBlurPx = 0,
+}) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+
+  if (visibilityOpacity <= 0.01) return null;
+
+  const nodeMap = new Map<string, ArchNode>(plan.architecture.nodes.map((n) => [n.id, n]));
+  const layerMap = new Map(plan.architecture.layers.map((l) => [l.id, l]));
+
+  // Determine exact beat-proportional reveal frames for each node & edge during Act 2
+  const act2 = plan.acts.find((a) => a.type === "architecture");
+  const nodeRevealStart = new Map<string, number>();
+  const edgeRevealStart = new Map<string, number>();
+
+  if (act2) {
+    let fallbackNodeOrder = 0;
+    for (const b of act2.beats) {
+      const bDur = Math.max(b.endFrame - b.startFrame, 40);
+      if (b.action.kind === "reveal_nodes") {
+        const count = Math.max(b.action.nodeIds.length, 1);
+        const step = Math.round((bDur * 0.65) / count);
+        b.action.nodeIds.forEach((id, idx) => {
+          if (!nodeRevealStart.has(id)) {
+            nodeRevealStart.set(id, act2.startFrame + b.startFrame + idx * step);
+          }
+        });
+      }
+      if (b.action.kind === "draw_edges") {
+        const count = Math.max(b.action.edgeIds.length, 1);
+        const step = Math.round((bDur * 0.68) / count);
+        b.action.edgeIds.forEach((id, idx) => {
+          if (!edgeRevealStart.has(id)) {
+            edgeRevealStart.set(id, act2.startFrame + b.startFrame + idx * step);
+          }
+        });
+      }
+    }
+    for (const n of plan.architecture.nodes) {
+      if (!nodeRevealStart.has(n.id)) {
+        nodeRevealStart.set(n.id, act2.startFrame + fallbackNodeOrder++ * 24);
+      }
+    }
+    const edgeBase = act2.startFrame + Math.round(act2.durationInFrames * 0.58);
+    plan.architecture.edges.forEach((e, idx) => {
+      if (!edgeRevealStart.has(e.id)) {
+        edgeRevealStart.set(e.id, edgeBase + idx * 18);
+      }
+    });
+  }
+
+  const latestAct2Node =
+    activeAct.type === "architecture"
+      ? plan.architecture.nodes
+          .filter((n) => (nodeRevealStart.get(n.id) ?? 0) <= frame)
+          .sort(
+            (a, b) =>
+              (nodeRevealStart.get(b.id) ?? 0) - (nodeRevealStart.get(a.id) ?? 0)
+          )[0]
+      : undefined;
+
+  const flowBeatIndex =
+    activeAct.type === "request_flow"
+      ? activeAct.beats.findIndex((b) => b.id === activeBeat.id)
+      : -1;
+  const totalFlowBeats =
+    activeAct.type === "request_flow" ? activeAct.beats.length : 0;
+
+  // Active packet tracking in Act 3 (Request Flow)
+  const isFlowAct = activeAct.type === "request_flow";
+  const activePacketAction =
+    isFlowAct && activeBeat.action.kind === "send_packet" ? activeBeat.action : null;
+
+  const beatDuration = Math.max(activeBeat.endFrame - activeBeat.startFrame, 1);
+  const beatProgress = clamp01((actLocalFrame - activeBeat.startFrame) / beatDuration);
+
+  // Packet travels across [0.12 -> 0.84] of beat, then pulses target node on impact [0.82 -> 1.0]
+  const packetT = activePacketAction
+    ? easeInOutCubic((beatProgress - 0.1) / 0.72)
+    : 0;
+  const activeEdgeObj = activePacketAction
+    ? plan.architecture.edges.find((e) => e.id === activePacketAction.edgeId)
+    : undefined;
+  const completedHopEdgeIds = new Set<string>();
+  if (isFlowAct) {
+    for (const b of activeAct.beats) {
+      if (b.endFrame <= actLocalFrame && b.action.kind === "send_packet") {
+        completedHopEdgeIds.add(b.action.edgeId);
+      }
+    }
+  } else if (
+    activeAct.type === "code_lens" ||
+    activeAct.type === "insight" ||
+    activeAct.type === "recap"
+  ) {
+    for (const h of plan.requestHops) {
+      completedHopEdgeIds.add(h.edgeId);
+    }
+  }
+
+  // Act 6 Recap full-circuit luminous wave
+  const isRecap = activeAct.type === "recap";
+  const recapCircuitProgress = isRecap
+    ? clamp01((actLocalFrame - 12) / Math.max(activeAct.durationInFrames - 40, 60))
+    : 0;
+  const recapHopFloat = recapCircuitProgress * plan.requestHops.length;
+  const recapActiveHopIdx = Math.min(
+    Math.floor(recapHopFloat),
+    Math.max(plan.requestHops.length - 1, 0)
+  );
+  const recapLocalT = recapHopFloat - Math.floor(recapHopFloat);
+  const recapEdgeObj = isRecap
+    ? plan.architecture.edges.find(
+        (e) => e.id === plan.requestHops[recapActiveHopIdx]?.edgeId
+      )
+    : undefined;
+
+  // Code Lens highlighted node in Act 4
+  const activeSpotlightId =
+    activeAct.type === "code_lens" && activeBeat.action.kind === "spotlight_code"
+      ? activeBeat.action.spotlightId
+      : undefined;
+  const activeSpotlightNodeId = activeSpotlightId
+    ? plan.codeSpotlights.find((s) => s.id === activeSpotlightId)?.nodeId
+    : undefined;
+
+  // Compute translucent layer band bounding boxes from laid-out nodes
+  const layerBands = plan.architecture.layers
+    .map((layer) => {
+      const members = plan.architecture.nodes.filter(
+        (n) => n.layerId === layer.id && n.layout
+      );
+      if (members.length === 0) return null;
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minY = Infinity;
+      let maxY = -Infinity;
+      for (const m of members) {
+        const l = m.layout!;
+        minX = Math.min(minX, l.x - l.width / 2);
+        maxX = Math.max(maxX, l.x + l.width / 2);
+        minY = Math.min(minY, l.y - l.height / 2);
+        maxY = Math.max(maxY, l.y + l.height / 2);
+      }
+      return {
+        layer,
+        x: minX - 28,
+        y: minY - 46,
+        width: maxX - minX + 56,
+        height: maxY - minY + 74,
+      };
+    })
+    .filter((b): b is NonNullable<typeof b> => b !== null);
+
+  // Camera transform translating camera (cx, cy, zoom) to viewport center (960, 520)
+  const camTransform = `translate(960px, 520px) scale(${camera.zoom.toFixed(4)}) translate(${-camera.cx.toFixed(1)}px, ${-camera.cy.toFixed(1)}px)`;
+
+  const renderPacketOnEdge = (edge: ArchEdge, t: number, color: string) => {
+    const pts = getEdgePoints(edge, nodeMap);
+    const head = sampleSmoothEdge(pts, t);
+    const trailSteps = [0.02, 0.045, 0.075, 0.11, 0.15];
+    return (
+      <g>
+        {trailSteps.map((delta, idx) => {
+          const sample = sampleSmoothEdge(pts, Math.max(0, t - delta));
+          return (
+            <circle
+              key={idx}
+              cx={sample.x}
+              cy={sample.y}
+              r={10 - idx * 1.6}
+              fill={color}
+              opacity={0.55 - idx * 0.1}
+            />
+          );
+        })}
+        <circle cx={head.x} cy={head.y} r={22} fill={color} opacity={0.22} />
+        <circle cx={head.x} cy={head.y} r={11} fill={color} />
+        <circle cx={head.x} cy={head.y} r={5.5} fill="#FFFFFF" />
+      </g>
+    );
+  };
+
+  return (
+    <AbsoluteFill
+      style={{
+        opacity: visibilityOpacity,
+        pointerEvents: "none",
+        filter: backgroundBlurPx > 0.1 ? `blur(${backgroundBlurPx.toFixed(1)}px)` : undefined,
+      }}
+    >
+      {/* Virtual Camera World Container */}
+      <div
+        style={{
+          position: "absolute",
+          inset: 0,
+          transform: camTransform,
+          transformOrigin: "0 0",
+        }}
+      >
+        <svg width={1920} height={1080} viewBox="0 0 1920 1080">
+          <defs>
+            <filter id="b1bGlow" x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="5" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+            <marker
+              id="arrowCyan"
+              viewBox="0 0 12 12"
+              refX="10"
+              refY="6"
+              markerWidth="7"
+              markerHeight="7"
+              orient="auto-start-reverse"
+            >
+              <path d="M 1 1.5 L 11 6 L 1 10.5 z" fill={B1B.cyan} />
+            </marker>
+            <marker
+              id="arrowYellow"
+              viewBox="0 0 12 12"
+              refX="10"
+              refY="6"
+              markerWidth="8"
+              markerHeight="8"
+              orient="auto-start-reverse"
+            >
+              <path d="M 1 1.5 L 11 6 L 1 10.5 z" fill={B1B.yellow} />
+            </marker>
+          </defs>
+
+          {/* 1. Translucent Architectural Layer Bands */}
+          {layerBands.map((band, idx) => {
+            const bandAppear = act2
+              ? clamp01((frame - (act2.startFrame + idx * 8)) / 24)
+              : 1;
+            return (
+              <g key={band.layer.id} opacity={bandAppear * 0.9}>
+                <rect
+                  x={band.x}
+                  y={band.y}
+                  width={band.width}
+                  height={band.height}
+                  rx={20}
+                  fill={band.layer.color}
+                  fillOpacity={0.045}
+                  stroke={band.layer.color}
+                  strokeOpacity={0.22}
+                  strokeWidth={1.5}
+                  strokeDasharray="6 6"
+                />
+                <text
+                  x={band.x + 18}
+                  y={band.y + 24}
+                  fill={band.layer.color}
+                  fontSize={14}
+                  fontWeight={600}
+                  letterSpacing="0.12em"
+                  fontFamily="var(--font-mono), monospace"
+                  opacity={0.85}
+                >
+                  {band.layer.label.toUpperCase()}
+                </text>
+              </g>
+            );
+          })}
+
+          {/* 2. Self-Drawing Curved Architecture Edges (lines only; labels rendered cleanly on top) */}
+          {plan.architecture.edges.map((edge, edgeIdx) => {
+            const startF = edgeRevealStart.get(edge.id) ?? 0;
+            const drawProgress = easeOutCubic(clamp01((frame - startF) / 34));
+            if (drawProgress <= 0.01) return null;
+
+            const pts = getEdgePoints(edge, nodeMap);
+            const pathD = buildSmoothEdgePath(pts);
+            const len = polylineLength(pts) * 1.15;
+
+            const isActiveEdge = activeEdgeObj?.id === edge.id || recapEdgeObj?.id === edge.id;
+            const isVisitedEdge = completedHopEdgeIds.has(edge.id);
+
+            const strokeColor = isActiveEdge
+              ? B1B.yellow
+              : isVisitedEdge
+              ? B1B.cyan
+              : "#475569";
+            const strokeOpacity = isActiveEdge
+              ? 0.98
+              : isVisitedEdge
+              ? 0.78
+              : isFlowAct
+              ? 0.3
+              : 0.65;
+            const strokeWidth = isActiveEdge ? 4.2 : isVisitedEdge ? 3 : 2.2;
+
+            return (
+              <g key={`${edge.id}-${edgeIdx}`}>
+                {isActiveEdge && (
+                  <path
+                    d={pathD}
+                    fill="none"
+                    stroke={B1B.yellow}
+                    strokeOpacity={0.28}
+                    strokeWidth={12}
+                    strokeLinecap="round"
+                  />
+                )}
+                <path
+                  d={pathD}
+                  fill="none"
+                  stroke={strokeColor}
+                  strokeOpacity={strokeOpacity}
+                  strokeWidth={strokeWidth}
+                  strokeDasharray={len}
+                  strokeDashoffset={len * (1 - drawProgress)}
+                  strokeLinecap="round"
+                  markerEnd={
+                    drawProgress > 0.85
+                      ? isActiveEdge
+                        ? "url(#arrowYellow)"
+                        : "url(#arrowCyan)"
+                      : undefined
+                  }
+                />
+                {isVisitedEdge && !isActiveEdge && drawProgress > 0.95 && (
+                  <path
+                    d={pathD}
+                    fill="none"
+                    stroke={B1B.cyan}
+                    strokeOpacity={0.55}
+                    strokeWidth={2.5}
+                    strokeDasharray="10 18"
+                    strokeDashoffset={-frame * 1.3}
+                    strokeLinecap="round"
+                  />
+                )}
+              </g>
+            );
+          })}
+
+          {/* 3. Progressive Vector Module Nodes */}
+          {plan.architecture.nodes.map((node) => {
+            if (!node.layout) return null;
+            const startF = nodeRevealStart.get(node.id) ?? 0;
+            const nodeSpring = spring({
+              frame: Math.max(0, frame - startF),
+              fps,
+              config: { damping: 16, stiffness: 120 },
+            });
+            const strokeDraw = easeOutCubic(clamp01((frame - startF) / 28));
+            if (nodeSpring <= 0.01) return null;
+
+            const { x: cx, y: cy, width, height } = node.layout;
+            const left = cx - width / 2;
+            const top = cy - height / 2;
+            const perimeter = (width + height) * 2;
+            const layerColor = layerMap.get(node.layerId)?.color ?? B1B.cyan;
+
+            const isSource = activeEdgeObj?.from === node.id;
+            const isTarget = activeEdgeObj?.to === node.id;
+            const isCodeTarget = activeSpotlightNodeId === node.id;
+            const impactProgress =
+              isTarget && beatProgress > 0.78 ? clamp01((beatProgress - 0.78) / 0.22) : 0;
+
+            const isEmphasized = isSource || isTarget || isCodeTarget || isRecap;
+            const dimOpacity =
+              isFlowAct && !isSource && !isTarget ? 0.52 : 1;
+
+            const borderColor =
+              isTarget && impactProgress > 0.05
+                ? B1B.yellow
+                : isCodeTarget
+                ? B1B.yellow
+                : isSource
+                ? B1B.cyan
+                : layerColor;
+
+            const shortFile = formatCleanPath(node.filePath);
+            const isAct2Spotlight = latestAct2Node?.id === node.id;
+
+            return (
+              <g
+                key={node.id}
+                opacity={nodeSpring * dimOpacity}
+                transform={`translate(${cx}, ${cy}) scale(${0.86 + nodeSpring * 0.14}) translate(${-cx}, ${-cy})`}
+              >
+                {/* Concentric 3b1b Halo Ripple on Request Packet Arrival */}
+                {impactProgress > 0.01 && (
+                  <rect
+                    x={left - impactProgress * 26}
+                    y={top - impactProgress * 18}
+                    width={width + impactProgress * 52}
+                    height={height + impactProgress * 36}
+                    rx={18 + impactProgress * 8}
+                    fill="none"
+                    stroke={B1B.yellow}
+                    strokeWidth={3 * (1 - impactProgress)}
+                    opacity={(1 - impactProgress) * 0.9}
+                  />
+                )}
+
+                {/* Subtle Ambient Back-Glow for Active Node */}
+                {(isEmphasized || isAct2Spotlight) && (
+                  <rect
+                    x={left - 4}
+                    y={top - 4}
+                    width={width + 8}
+                    height={height + 8}
+                    rx={18}
+                    fill="none"
+                    stroke={borderColor}
+                    strokeOpacity={isAct2Spotlight ? 0.34 : 0.28}
+                    strokeWidth={8}
+                  />
+                )}
+
+                {/* Card Fill */}
+                <rect
+                  x={left}
+                  y={top}
+                  width={width}
+                  height={height}
+                  rx={14}
+                  fill="rgba(11, 17, 32, 0.94)"
+                />
+
+                {/* Self-Drawing Vector Border (Manim Create() style) */}
+                <rect
+                  x={left}
+                  y={top}
+                  width={width}
+                  height={height}
+                  rx={14}
+                  fill="none"
+                  stroke={borderColor}
+                  strokeWidth={isEmphasized || isAct2Spotlight ? 3.2 : 2.2}
+                  strokeDasharray={perimeter}
+                  strokeDashoffset={perimeter * (1 - strokeDraw)}
+                />
+
+                {/* Role-Specific Vector Icon Badge */}
+                {renderRoleIcon(node, left + 26, top + 28, borderColor)}
+
+                {/* Node Title */}
+                <text
+                  x={cx + 8}
+                  y={cy - 6}
+                  fill={B1B.white}
+                  fontSize={20}
+                  fontWeight={600}
+                  textAnchor="middle"
+                  fontFamily="var(--font-sans), system-ui, sans-serif"
+                >
+                  {node.label}
+                </text>
+
+                {/* Verified Clean Source Path */}
+                <text
+                  x={cx + 8}
+                  y={cy + 24}
+                  fill={borderColor}
+                  fontSize={13.5}
+                  textAnchor="middle"
+                  fontFamily="var(--font-mono), monospace"
+                  opacity={0.92}
+                >
+                  {shortFile}
+                </text>
+              </g>
+            );
+          })}
+
+          {/* 4. Focused Edge Verb Label (Rendered ABOVE nodes so it never clips behind boxes!) */}
+          {(() => {
+            const labeledEdge = activeEdgeObj ?? recapEdgeObj;
+            if (!labeledEdge) return null;
+            const pts = getEdgePoints(labeledEdge, nodeMap);
+            const mid = sampleSmoothEdge(pts, 0.5);
+            const shortLabel =
+              labeledEdge.label.length > 28
+                ? `${labeledEdge.label.slice(0, 26)}…`
+                : labeledEdge.label;
+            const pillW = Math.min(shortLabel.length * 8.6 + 26, 264);
+            return (
+              <g>
+                <rect
+                  x={mid.x - pillW / 2}
+                  y={mid.y - 36}
+                  width={pillW}
+                  height={26}
+                  rx={7}
+                  fill="rgba(5, 8, 17, 0.95)"
+                  stroke={B1B.yellow}
+                  strokeWidth={1.4}
+                />
+                <text
+                  x={mid.x}
+                  y={mid.y - 19}
+                  fill={B1B.yellow}
+                  fontSize={13.5}
+                  fontWeight={600}
+                  textAnchor="middle"
+                  fontFamily="var(--font-mono), monospace"
+                >
+                  {shortLabel}
+                </text>
+              </g>
+            );
+          })()}
+
+          {/* 5. Glowing Request Packet Comet (Act 3 Live Request Flight) */}
+          {activeEdgeObj && beatProgress >= 0.08 && (
+            <g filter="url(#b1bGlow)">
+              {renderPacketOnEdge(activeEdgeObj, packetT, B1B.yellow)}
+            </g>
+          )}
+
+          {/* 5. Full-System Circuit Pulse (Act 6 Recap) */}
+          {isRecap && recapEdgeObj && recapCircuitProgress < 0.98 && (
+            <g filter="url(#b1bGlow)">
+              {renderPacketOnEdge(recapEdgeObj, recapLocalT, B1B.cyan)}
+            </g>
+          )}
+        </svg>
+      </div>
+
+      {/* Act 3 Live Data Transform HUD (Pinned cleanly at top below chapter bar) */}
+      {activePacketAction && (
+        <div
+          style={{
+            position: "absolute",
+            top: 94,
+            left: "50%",
+            transform: "translateX(-50%)",
+            maxWidth: 1680,
+            display: "flex",
+            alignItems: "center",
+            gap: 16,
+            padding: "11px 24px",
+            borderRadius: 14,
+            backgroundColor: "rgba(8, 13, 26, 0.94)",
+            border: "1.5px solid rgba(255, 255, 0, 0.42)",
+            boxShadow: "0 12px 40px rgba(0, 0, 0, 0.58)",
+            opacity: interpolate(beatProgress, [0, 0.12, 0.92, 1], [0, 1, 1, 0.85], {
+              extrapolateLeft: "clamp",
+              extrapolateRight: "clamp",
+            }),
+          }}
+        >
+          <span
+            style={{
+              padding: "4px 10px",
+              borderRadius: 6,
+              backgroundColor: "rgba(255, 255, 0, 0.14)",
+              color: B1B.yellow,
+              fontFamily: "var(--font-mono), monospace",
+              fontSize: 14,
+              fontWeight: 700,
+              flexShrink: 0,
+            }}
+          >
+            STEP {flowBeatIndex + 1} / {totalFlowBeats}
+          </span>
+          <span
+            style={{
+              fontFamily: "var(--font-mono), monospace",
+              fontSize: 15,
+              color: "#CBD5E1",
+              maxWidth: 620,
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
+            }}
+          >
+            {activePacketAction.payloadBefore}
+          </span>
+          <span style={{ color: B1B.cyan, fontSize: 18, fontWeight: 700, flexShrink: 0 }}>
+            ──▶
+          </span>
+          <span
+            style={{
+              fontFamily: "var(--font-mono), monospace",
+              fontSize: 15,
+              color: B1B.green,
+              fontWeight: 600,
+              maxWidth: 620,
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
+            }}
+          >
+            {activePacketAction.payloadAfter}
+          </span>
+        </div>
+      )}
+
+      {/* Act 2 Live Role Callout HUD */}
+      {activeAct.type === "architecture" && (
+        <div
+          style={{
+            position: "absolute",
+            top: 94,
+            left: "50%",
+            transform: "translateX(-50%)",
+            maxWidth: 1520,
+            display: "flex",
+            alignItems: "center",
+            gap: 14,
+            padding: "10px 26px",
+            borderRadius: 14,
+            backgroundColor: "rgba(8, 13, 26, 0.92)",
+            border: "1px solid rgba(88, 196, 221, 0.38)",
+            boxShadow: "0 10px 32px rgba(0, 0, 0, 0.5)",
+          }}
+        >
+          <span
+            style={{
+              padding: "4px 10px",
+              borderRadius: 6,
+              backgroundColor: "rgba(88, 196, 221, 0.14)",
+              color: B1B.cyan,
+              fontFamily: "var(--font-mono), monospace",
+              fontSize: 13,
+              fontWeight: 700,
+              flexShrink: 0,
+            }}
+          >
+            {latestAct2Node ? latestAct2Node.label.toUpperCase() : "ARCHITECTURE"}
+          </span>
+          <span
+            style={{
+              fontFamily: "var(--font-serif), Georgia, serif",
+              fontSize: 24,
+              color: B1B.white,
+            }}
+          >
+            {latestAct2Node ? latestAct2Node.role : plan.repo.architecturePattern}
+          </span>
+        </div>
+      )}
+    </AbsoluteFill>
+  );
+};
