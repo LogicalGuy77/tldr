@@ -110,7 +110,7 @@ export const HookScene: React.FC<HookSceneProps> = ({
           </span>
         </div>
 
-        {/* Repository Title (Classic 3Blue1Brown Serif Lockup) */}
+        {/* Repository Title (Editorial Serif Lockup) */}
         <div
           style={{
             transform: `translateY(${(1 - titleSpring) * 26}px) scale(${0.96 + titleSpring * 0.04})`,

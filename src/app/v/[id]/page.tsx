@@ -11,10 +11,10 @@ export async function generateMetadata(context: {
   const { id } = await context.params;
   const plan = await getProjectPlan(id);
   if (!plan) {
-    return { title: "Video Not Found — CodePlane" };
+    return { title: "Video Not Found — tldr;" };
   }
   return {
-    title: `${plan.repo.owner}/${plan.repo.name} — 3Blue1Brown Architecture Explainer | CodePlane`,
+    title: `${plan.repo.owner}/${plan.repo.name} — Architecture Explainer | tldr;`,
     description: plan.hookQuestion,
   };
 }

@@ -1,5 +1,7 @@
-import fs from "node:fs/promises";
+import fs from "node:fs";
+import fsp from "node:fs/promises";
 import path from "node:path";
+import { Readable } from "node:stream";
 import { getProjectDir } from "@/lib/storage";
 
 export const runtime = "nodejs";
@@ -13,6 +15,24 @@ function resolveContentType(filename: string): string {
   return "application/octet-stream";
 }
 
+async function resolveMediaPath(projectId: string, safeFile: string): Promise<string | null> {
+  const projectDir = getProjectDir(projectId);
+  const subDir = safeFile.toLowerCase().endsWith(".mp4") ? "video" : "audio";
+  const primary = path.join(projectDir, subDir, safeFile);
+  try {
+    await fsp.access(primary);
+    return primary;
+  } catch {
+    const fallback = path.join(projectDir, subDir === "video" ? "audio" : "video", safeFile);
+    try {
+      await fsp.access(fallback);
+      return fallback;
+    } catch {
+      return null;
+    }
+  }
+}
+
 export async function GET(
   req: Request,
   context: { params: Promise<{ projectId: string; file: string }> }
@@ -23,22 +43,19 @@ export async function GET(
     return new Response("Invalid file name", { status: 400 });
   }
 
-  const projectDir = getProjectDir(projectId);
-  const subDir = safeFile.toLowerCase().endsWith(".mp4") ? "video" : "audio";
-  const primaryPath = path.join(projectDir, subDir, safeFile);
-  const fallbackPath = path.join(projectDir, subDir === "video" ? "audio" : "video", safeFile);
-  let data: Buffer;
-  try {
-    data = await fs.readFile(primaryPath);
-  } catch {
-    try {
-      data = await fs.readFile(fallbackPath);
-    } catch {
-      return new Response("Media not found", { status: 404 });
-    }
+  const filePath = await resolveMediaPath(projectId, safeFile);
+  if (!filePath) {
+    return new Response("Media not found", { status: 404 });
   }
 
-  const totalSize = data.length;
+  let totalSize: number;
+  try {
+    const stat = await fsp.stat(filePath);
+    totalSize = stat.size;
+  } catch {
+    return new Response("Media not found", { status: 404 });
+  }
+
   const contentType = resolveContentType(safeFile);
   const rangeHeader = req.headers.get("range");
 
@@ -61,12 +78,15 @@ export async function GET(
         });
       }
 
-      const slice = data.subarray(start, end + 1);
-      return new Response(new Uint8Array(slice), {
+      const chunkSize = end - start + 1;
+      const nodeStream = fs.createReadStream(filePath, { start, end });
+      const webStream = Readable.toWeb(nodeStream) as ReadableStream<Uint8Array>;
+
+      return new Response(webStream, {
         status: 206,
         headers: {
           "Content-Type": contentType,
-          "Content-Length": String(slice.length),
+          "Content-Length": String(chunkSize),
           "Content-Range": `bytes ${start}-${end}/${totalSize}`,
           "Accept-Ranges": "bytes",
           "Cache-Control": "public, max-age=31536000, immutable",
@@ -75,7 +95,10 @@ export async function GET(
     }
   }
 
-  return new Response(new Uint8Array(data), {
+  const nodeStream = fs.createReadStream(filePath);
+  const webStream = Readable.toWeb(nodeStream) as ReadableStream<Uint8Array>;
+
+  return new Response(webStream, {
     status: 200,
     headers: {
       "Content-Type": contentType,

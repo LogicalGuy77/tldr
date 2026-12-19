@@ -20,7 +20,9 @@ export const ShareableVideoClient: React.FC<{ initialPlan: VideoPlan }> = ({
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-[#0b1120] px-3 py-1.5 font-mono text-xs text-slate-300 transition hover:border-[#58C4DD] hover:text-[#58C4DD]"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            CodePlane Studio
+            <span>
+              tldr<span className="text-[#58C4DD]">;</span> studio
+            </span>
           </Link>
           <span className="font-serif text-xl font-semibold text-white">
             {plan.repo.owner}/{plan.repo.name}

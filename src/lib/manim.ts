@@ -14,15 +14,46 @@ const MANIM_MODEL =
 
 const MANIM_ELIGIBLE_ACT_TYPES = new Set(["hook", "use_cases", "insight", "recap"]);
 
-export async function isDockerManimAvailable(): Promise<boolean> {
+type ManimBackend = "native" | "docker" | "none";
+
+let cachedBackend: ManimBackend | null = null;
+
+export async function detectManimBackend(): Promise<ManimBackend> {
+  if (cachedBackend) return cachedBackend;
+
+  // 1. Prefer native `manim` CLI (production Docker container / Linux / local Python — fastest, zero container overhead)
+  try {
+    await execFileAsync("manim", ["--version"], { timeout: 6000 });
+    cachedBackend = "native";
+    return cachedBackend;
+  } catch {
+    // Fall through to Docker check
+  }
+
+  // 2. Local dev fallback: Docker `manimcommunity/manim:stable`
   try {
     await execFileAsync("docker", ["image", "inspect", MANIM_DOCKER_IMAGE], {
       timeout: 8000,
     });
-    return true;
+    cachedBackend = "docker";
+    return cachedBackend;
   } catch {
-    return false;
+    cachedBackend = "none";
+    return cachedBackend;
   }
+}
+
+function getManimQualityFlag(): string {
+  const q = (process.env.MANIM_QUALITY?.trim() || "h").toLowerCase();
+  if (q === "l" || q === "low") return "-ql";
+  if (q === "m" || q === "medium") return "-qm";
+  return "-qh";
+}
+
+function getManimConcurrency(): number {
+  const raw = parseInt(process.env.MANIM_CONCURRENCY?.trim() || "2", 10);
+  if (Number.isNaN(raw) || raw < 1) return 1;
+  return Math.min(raw, 4);
 }
 
 function extractPythonCode(raw: string): string {
@@ -79,16 +110,16 @@ async function callFireworksForManim(
 }
 
 function buildManimSystemPrompt(): string {
-  return `You are a master 3Blue1Brown Manim Community Edition (v0.18+) motion director and computer science teacher.
+  return `You are a master Manim Community Edition (v0.18+) motion director and computer science teacher.
 Your job is to write a SINGLE self-contained Python file defining \`class ActScene(Scene):\` that visually animates EVERY SINGLE SPOKEN BEAT in real time — zero static screens, zero misaligned boxes, zero overlapping text, pure visual intuition.
 
-PRE-INSTALLED DESIGN SYSTEM (\`codeplane_kit.py\` IS ALREADY IN YOUR WORKING DIRECTORY — ALWAYS IMPORT IT!):
+PRE-INSTALLED DESIGN SYSTEM (\`tldr_kit.py\` IS ALREADY IN YOUR WORKING DIRECTORY — ALWAYS IMPORT IT!):
 \`\`\`python
 from manim import *
-from codeplane_kit import *
+from tldr_kit import *
 import numpy as np
 \`\`\`
-Available collision-proof helpers from \`codeplane_kit\`:
+Available collision-proof helpers from \`tldr_kit\`:
 - Colors: \`BG\`, \`CARD\`, \`CARD_ALT\`, \`CYAN\`, \`YELLOW\`, \`GREEN\`, \`CORAL\`, \`PURPLE\`, \`WHITE\`, \`MUTED\`, \`BORDER_DIM\`
 - \`setup_canvas(self)\` — call as the first line of \`construct(self)\`.
 - \`label(text, size=22, color=WHITE, bold=False)\` — crisp LaTeX-free text.
@@ -167,17 +198,23 @@ Chapter: "${act.title}" (type: ${act.type})
 Total Act Duration: ${actDurSec}s (at 30 fps)
 ${extraContext}
 
-Exact Beat-by-Beat Narration Timeline (animate what is being spoken in EACH beat using codeplane_kit helpers and relative layout!):
+Exact Beat-by-Beat Narration Timeline (animate what is being spoken in EACH beat using tldr_kit helpers and relative layout!):
 ${beatsList}
 
-Write a rich, breathtaking, collision-free, continuously animated Manim CE \`ActScene\` using \`from codeplane_kit import *\`.`;
+Write a rich, breathtaking, collision-free, continuously animated Manim CE \`ActScene\` using \`from tldr_kit import *\`.`;
 }
 
-async function findRenderedMp4(manimDir: string, actStem: string, outputFileName: string): Promise<string | null> {
+async function findRenderedMp4(
+  manimDir: string,
+  actStem: string,
+  outputFileName: string
+): Promise<string | null> {
   const candidates = [
     path.join(manimDir, "media", "videos", actStem, "1080p30", outputFileName),
     path.join(manimDir, "media", "videos", actStem, "1080p60", outputFileName),
     path.join(manimDir, "media", "videos", actStem, "720p30", outputFileName),
+    path.join(manimDir, "media", "videos", actStem, "480p15", outputFileName),
+    path.join(manimDir, "media", "videos", actStem, "480p30", outputFileName),
   ];
   for (const c of candidates) {
     try {
@@ -190,40 +227,63 @@ async function findRenderedMp4(manimDir: string, actStem: string, outputFileName
   return null;
 }
 
-async function runManimInDocker(
+async function runManimRender(
+  backend: ManimBackend,
   manimDir: string,
   scriptFileName: string,
   outputFileName: string
 ): Promise<{ ok: boolean; stderr: string; mp4Path?: string }> {
   const absManimDir = path.resolve(manimDir);
   const actStem = scriptFileName.replace(/\.py$/i, "");
+  const qualityFlag = getManimQualityFlag();
 
   try {
-    const { stderr } = await execFileAsync(
-      "docker",
-      [
-        "run",
-        "--rm",
-        "-v",
-        `${absManimDir}:/manim`,
-        "-w",
-        "/manim",
-        MANIM_DOCKER_IMAGE,
-        "manim",
-        "-qh",
-        "--fps",
-        "30",
-        "--disable_caching",
-        "-o",
-        outputFileName,
-        `/manim/${scriptFileName}`,
-        "ActScene",
-      ],
-      {
-        timeout: 240_000,
-        maxBuffer: 10 * 1024 * 1024,
-      }
-    );
+    const { stderr } =
+      backend === "native"
+        ? await execFileAsync(
+            "manim",
+            [
+              qualityFlag,
+              "--fps",
+              "30",
+              "--disable_caching",
+              "-o",
+              outputFileName,
+              path.join(absManimDir, scriptFileName),
+              "ActScene",
+            ],
+            {
+              cwd: absManimDir,
+              env: { ...process.env, PYTHONPATH: absManimDir },
+              timeout: 240_000,
+              maxBuffer: 10 * 1024 * 1024,
+            }
+          )
+        : await execFileAsync(
+            "docker",
+            [
+              "run",
+              "--rm",
+              "-v",
+              `${absManimDir}:/manim`,
+              "-w",
+              "/manim",
+              MANIM_DOCKER_IMAGE,
+              "manim",
+              qualityFlag,
+              "--fps",
+              "30",
+              "--disable_caching",
+              "-o",
+              outputFileName,
+              `/manim/${scriptFileName}`,
+              "ActScene",
+            ],
+            {
+              timeout: 240_000,
+              maxBuffer: 10 * 1024 * 1024,
+            }
+          );
 
     const foundPath = await findRenderedMp4(absManimDir, actStem, outputFileName);
     if (foundPath) {
@@ -240,58 +300,24 @@ async function runManimInDocker(
   }
 }
 
-async function extractAuditKeyframes(manimDir: string, actStem: string, videoRelPath: string): Promise<void> {
-  const absManimDir = path.resolve(manimDir);
-  await fs.mkdir(path.join(absManimDir, "keyframes"), { recursive: true });
-  const pyScript = `
-import av, os
-c = av.open("/manim/${videoRelPath}")
-s = c.streams.video[0]
-dur = float(s.duration * s.time_base) if s.duration else 30.0
-for idx, frac in enumerate([0.28, 0.56, 0.82], 1):
-    t = max(1.0, dur * frac)
-    c.seek(int(t / s.time_base), stream=s)
-    for frame in c.decode(s):
-        frame.to_image().save(f"/manim/keyframes/${actStem}_{idx}.png")
-        break
-c.close()
-`.trim();
-  try {
-    await execFileAsync(
-      "docker",
-      [
-        "run",
-        "--rm",
-        "-v",
-        `${absManimDir}:/manim`,
-        "-w",
-        "/manim",
-        MANIM_DOCKER_IMAGE,
-        "python",
-        "-c",
-        pyScript,
-      ],
-      { timeout: 30_000 }
-    );
-  } catch {
-    // Non-fatal audit helper
-  }
-}
-
 export async function generateManimClipForAct(
   plan: VideoPlan,
   act: Act,
-  onStatus?: (msg: string) => void
+  onStatus?: (msg: string) => void,
+  backendOverride?: ManimBackend
 ): Promise<string | null> {
+  const backend = backendOverride ?? (await detectManimBackend());
+  if (backend === "none") return null;
+
   const projectDir = getProjectDir(plan.id);
   const manimDir = path.join(projectDir, "manim");
   const videoDir = path.join(projectDir, "video");
   await fs.mkdir(manimDir, { recursive: true });
   await fs.mkdir(videoDir, { recursive: true });
 
-  // Always mount the latest collision-proof codeplane_kit.py into the Docker workdir
-  const kitSrc = path.join(process.cwd(), "src", "lib", "codeplane_kit.py");
-  await fs.copyFile(kitSrc, path.join(manimDir, "codeplane_kit.py"));
+  // Mount the latest collision-proof tldr_kit.py into the render workdir
+  const kitSrc = path.join(process.cwd(), "src", "lib", "tldr_kit.py");
+  await fs.copyFile(kitSrc, path.join(manimDir, "tldr_kit.py"));
 
   const safeActId = act.id.replace(/[^a-zA-Z0-9_-]/g, "_");
   const scriptFile = `${safeActId}.py`;
@@ -303,23 +329,21 @@ export async function generateManimClipForAct(
     { role: "user", content: buildActUserPrompt(plan, act) },
   ];
 
-  onStatus?.(`Drafting 1080p Manim script (codeplane_kit) for "${act.title}"...`);
+  onStatus?.(`Drafting Manim motion script for "${act.title}"...`);
   let code = await callFireworksForManim(messages);
 
   const maxAttempts = 3;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     await fs.writeFile(scriptPath, code, "utf8");
     onStatus?.(
-      `Rendering 1080p Manim animation for "${act.title}" (attempt ${attempt}/${maxAttempts})...`
+      `Rendering Manim animation (${backend}) for "${act.title}" (attempt ${attempt}/${maxAttempts})...`
     );
 
-    const res = await runManimInDocker(manimDir, scriptFile, outputMp4Name);
+    const res = await runManimRender(backend, manimDir, scriptFile, outputMp4Name);
     if (res.ok && res.mp4Path) {
       const destPath = path.join(videoDir, outputMp4Name);
       await fs.copyFile(res.mp4Path, destPath);
-      const relMp4 = path.relative(manimDir, res.mp4Path).replace(/\\/g, "/");
-      await extractAuditKeyframes(manimDir, safeActId, relMp4);
-      onStatus?.(`1080p Manim clip ready for "${act.title}"!`);
+      onStatus?.(`Manim clip ready for "${act.title}"!`);
       return `/api/media/${plan.id}/${outputMp4Name}`;
     }
 
@@ -328,7 +352,7 @@ export async function generateManimClipForAct(
       messages.push({ role: "assistant", content: `\`\`\`python\n${code}\n\`\`\`` });
       messages.push({
         role: "user",
-        content: `Your Manim script failed to render with this error:\n\n${res.stderr}\n\nFix the bug completely and return ONLY the corrected full Python script inside a \`\`\`python block. Keep using \`from codeplane_kit import *\` and all alignment/safe-zone rules intact.`,
+        content: `Your Manim script failed to render with this error:\n\n${res.stderr}\n\nFix the bug completely and return ONLY the corrected full Python script inside a \`\`\`python block. Keep using \`from tldr_kit import *\` and all alignment/safe-zone rules intact.`,
       });
       code = await callFireworksForManim(messages);
     } else {
@@ -346,9 +370,9 @@ export async function synthesizeManimClipsForPlan(
   plan: VideoPlan,
   onStatus?: (msg: string) => void
 ): Promise<VideoPlan> {
-  const dockerReady = await isDockerManimAvailable();
-  if (!dockerReady) {
-    onStatus?.("Docker Manim image not available — using built-in React motion scenes.");
+  const backend = await detectManimBackend();
+  if (backend === "none") {
+    onStatus?.("Manim runtime not detected — using built-in React motion scenes.");
     return plan;
   }
 
@@ -357,14 +381,14 @@ export async function synthesizeManimClipsForPlan(
     .filter(({ act }) => MANIM_ELIGIBLE_ACT_TYPES.has(act.type));
 
   const updatedActs = [...plan.acts];
-  const concurrency = 2;
+  const concurrency = getManimConcurrency();
   let cursor = 0;
 
   const worker = async () => {
     while (cursor < eligibleIndices.length) {
       const item = eligibleIndices[cursor++];
       try {
-        const videoUrl = await generateManimClipForAct(plan, item.act, onStatus);
+        const videoUrl = await generateManimClipForAct(plan, item.act, onStatus, backend);
         if (videoUrl) {
           updatedActs[item.idx] = {
             ...updatedActs[item.idx],
@@ -380,6 +404,10 @@ export async function synthesizeManimClipsForPlan(
   };
 
   await Promise.all(Array.from({ length: Math.min(concurrency, eligibleIndices.length) }, worker));
+
+  // Production disk hygiene: remove bulky partial Manim scratch frames after final MP4s are copied to video/
+  const scratchMediaDir = path.join(getProjectDir(plan.id), "manim", "media");
+  await fs.rm(scratchMediaDir, { recursive: true, force: true }).catch(() => {});
 
   return {
     ...plan,

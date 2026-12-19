@@ -1,0 +1,55 @@
+# Production all-in-one container for tldr:
+# Manim CE (native CLI, Cairo, Pango, PyAV) + Node 22 + Next.js + Remotion MP4 Export
+FROM manimcommunity/manim:stable
+
+USER root
+
+# Install Node.js 22 + Chromium runtime libraries required by Remotion headless renderer
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    ca-certificates \
+    gnupg \
+    ffmpeg \
+    fonts-dejavu-core \
+    libnss3 \
+    libatk1.0-0 \
+    libatk-bridge2.0-0 \
+    libcups2 \
+    libdrm2 \
+    libxkbcommon0 \
+    libxcomposite1 \
+    libxdamage1 \
+    libxfixes3 \
+    libxrandr2 \
+    libgbm1 \
+    libasound2 \
+    && curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
+    && apt-get install -y --no-install-recommends nodejs \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# Install Node dependencies cleanly
+COPY package.json package-lock.json ./
+RUN npm ci
+
+# Copy application source
+COPY . .
+
+# Ensure data directory exists for cached projects & exports
+RUN mkdir -p /app/data/projects
+
+# Build Next.js production bundle
+ENV NEXT_TELEMETRY_DISABLED=1
+RUN npm run build
+
+# Runtime defaults tuned for cloud containers (override in Railway/Render env)
+ENV NODE_ENV=production
+ENV PORT=3000
+ENV HOSTNAME=0.0.0.0
+ENV MANIM_QUALITY=m
+ENV MANIM_CONCURRENCY=2
+
+EXPOSE 3000
+
+CMD ["npm", "run", "start"]

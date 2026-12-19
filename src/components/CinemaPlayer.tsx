@@ -21,6 +21,7 @@ import {
   CodePlaneComposition,
   type CodePlaneCompositionProps,
 } from "@/remotion/CodePlaneComposition";
+import { INTRO_STING_SEC } from "@/remotion/components/TldrIntroSting";
 import { DirectorsCutEditor } from "./DirectorsCutEditor";
 
 interface CinemaPlayerProps {
@@ -344,7 +345,9 @@ export const CinemaPlayer: React.FC<CinemaPlayerProps> = ({
             ref={playerRef}
             component={CodePlaneComposition}
             inputProps={inputProps}
-            durationInFrames={plan.totalDurationInFrames}
+            durationInFrames={
+              plan.totalDurationInFrames + Math.round(plan.fps * INTRO_STING_SEC)
+            }
             fps={plan.fps}
             compositionWidth={plan.width}
             compositionHeight={plan.height}
@@ -366,7 +369,12 @@ export const CinemaPlayer: React.FC<CinemaPlayerProps> = ({
               <button
                 key={act.id}
                 type="button"
-                onClick={() => seekToFrame(act.startFrame, true)}
+                onClick={() =>
+                  seekToFrame(
+                    act.startFrame + Math.round(plan.fps * INTRO_STING_SEC),
+                    true
+                  )
+                }
                 className="rounded-lg border border-slate-700/80 bg-[#050811] px-2.5 py-1.5 font-mono text-[11px] text-slate-200 transition hover:border-[#58C4DD] hover:text-[#58C4DD]"
               >
                 <span className="mr-1 text-[#58C4DD]">{idx + 1}.</span>

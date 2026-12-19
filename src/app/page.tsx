@@ -185,14 +185,14 @@ export default function HomePage() {
       <nav className="sticky top-0 z-30 border-b border-slate-800/80 bg-[#050811]/85 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3.5">
           <div className="flex items-center gap-3">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#58C4DD]/50 bg-[#58C4DD]/15 font-serif text-lg font-bold text-[#58C4DD]">
-              C
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#58C4DD]/50 bg-[#58C4DD]/15 font-mono text-sm font-bold text-[#58C4DD]">
+              t;
             </div>
             <span className="font-serif text-2xl font-semibold tracking-tight text-white">
-              CodePlane
+              tldr<span className="text-[#58C4DD]">;</span>
             </span>
             <span className="hidden rounded-full border border-[#F0AC5F]/35 bg-[#F0AC5F]/10 px-2.5 py-0.5 font-mono text-[11px] text-[#F0AC5F] sm:inline-flex">
-              3Blue1Brown for GitHub
+              Visual Explainers for GitHub
             </span>
           </div>
 
@@ -209,9 +209,9 @@ export default function HomePage() {
         {/* Hero + Glass URL Composer */}
         <section className="mb-8 text-center">
           <h1 className="mx-auto max-w-3xl font-serif text-4xl font-semibold tracking-tight text-white sm:text-5xl">
-            Turn any GitHub repo into a{" "}
+            Turn any GitHub repo into an{" "}
             <span className="bg-gradient-to-r from-[#58C4DD] via-[#FFFF00] to-[#83C167] bg-clip-text text-transparent">
-              3Blue1Brown
+              animated visual
             </span>{" "}
             explainer.
           </h1>
@@ -326,7 +326,7 @@ export default function HomePage() {
                     onChange={(e) => setTone(e.target.value as NarratorTone)}
                     className="rounded-lg border border-slate-700 bg-[#050811] px-2.5 py-2 text-xs text-white"
                   >
-                    <option value="3b1b_intuitive">3Blue1Brown Intuitive</option>
+                    <option value="3b1b_intuitive">Intuitive Teacher (First Principles)</option>
                     <option value="staff_engineer">Staff Engineer Deep Dive</option>
                     <option value="executive_pitch">Executive Technical Pitch</option>
                   </select>

@@ -5,6 +5,7 @@ import {
   CodePlaneComposition,
   type CodePlaneCompositionProps,
 } from "./CodePlaneComposition";
+import { INTRO_STING_SEC } from "./components/TldrIntroSting";
 
 // Fallback placeholder plan used only when launching Remotion Studio without inputProps
 const FALLBACK_PLAN: VideoPlan = {
@@ -170,9 +171,11 @@ export const RemotionRoot: React.FC = () => {
       calculateMetadata={({ props }) => {
         const typed = props as unknown as CodePlaneCompositionProps;
         const p = typed.plan ?? FALLBACK_PLAN;
+        const fpsVal = p.fps || VIDEO_FPS;
+        const introFrames = Math.round(fpsVal * INTRO_STING_SEC);
         return {
-          durationInFrames: p.totalDurationInFrames,
-          fps: p.fps || VIDEO_FPS,
+          durationInFrames: p.totalDurationInFrames + introFrames,
+          fps: fpsVal,
           width: p.width || VIDEO_WIDTH,
           height: p.height || VIDEO_HEIGHT,
         };

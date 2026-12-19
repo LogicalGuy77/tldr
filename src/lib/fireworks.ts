@@ -228,13 +228,13 @@ async function callFireworksStructured<T>(
 }
 
 function buildPass1Prompts(repo: FetchedRepo) {
-  const system = `You are a Principal Systems Architect and Codebase Cartographer analyzing a real GitHub repository for a 3Blue1Brown-style animated explainer video.
+  const system = `You are a Principal Systems Architect and Codebase Cartographer analyzing a real GitHub repository for an animated visual explainer video.
 Return ONLY valid JSON matching the exact structure below. Do not invent files or functions that are not present in the provided source code.
 
 JSON Structure:
 {
   "architecturePattern": "Short 2-4 word pattern name (e.g. 'Reactive Closure Store', 'ASGI Middleware Pipeline')",
-  "hookQuestion": "One sharp, curiosity-driven 3Blue1Brown-style opening question (12-22 words)",
+  "hookQuestion": "One sharp, curiosity-driven opening question (12-22 words)",
   "requestScenario": "One concrete end-to-end execution scenario (e.g. 'Calling setState() inside a React component and notifying subscribed listeners')",
   "layers": [
     { "id": "layer_edge", "label": "Public API", "color": "#58C4DD" }
@@ -335,7 +335,7 @@ function buildPass2Prompts(
 ) {
   const toneGuide: Record<NarratorTone, string> = {
     "3b1b_intuitive":
-      "Channel Grant Sanderson (3Blue1Brown) teaching a bright newcomer from FIRST PRINCIPLES. Be a warm, patient, crystal-clear teacher. ALWAYS explain WHY a problem exists in plain everyday English and connect it to Computer Science fundamentals (like OS virtual memory, queues, trees, or pipelines) BEFORE naming classes or files. Avoid dense jargon dumps—whenever you introduce a technical term, explain it simply in one breath ('Think of this like a hotel booking system...', 'Just like your operating system splits RAM into fixed-size pages...').",
+      "Teach a bright newcomer from FIRST PRINCIPLES. Be a warm, patient, crystal-clear teacher. ALWAYS explain WHY a problem exists in plain everyday English and connect it to Computer Science fundamentals (like OS virtual memory, queues, trees, or pipelines) BEFORE naming classes or files. Avoid dense jargon dumps—whenever you introduce a technical term, explain it simply in one breath ('Think of this like a hotel booking system...', 'Just like your operating system splits RAM into fixed-size pages...').",
     staff_engineer:
       "Channel a beloved Staff Engineer teaching at a whiteboard from first principles: start with the fundamental CS bottleneck, explain the invariant clearly, and connect every module to that invariant.",
     executive_pitch:
@@ -348,7 +348,7 @@ function buildPass2Prompts(
       : mode === "full_cinema"
       ? "TOTAL script length: 380–470 words (~2.5–3.2 minutes spoken). Teach patiently from first principles across all 7 chapters."
       : mode === "deep_5m"
-      ? `TOTAL script length: 650–780 words (~4.5 to 5.5 MINUTES spoken — an unhurried 3Blue1Brown mini-lecture across all 7 chapters!).
+      ? `TOTAL script length: 650–780 words (~4.5 to 5.5 MINUTES spoken — an unhurried visual mini-lecture across all 7 chapters!).
 Hit these per-chapter targets:
 - act_1 (hook / Why This Repo Exists, 2 beats): 85–105 words
 - act_2 (use_cases / Real-World Use Cases, 3 beats — one per use case!): 95–120 words
@@ -357,7 +357,7 @@ Hit these per-chapter targets:
 - act_5 (request_flow / Live Request Journey, 5–6 beats): 125–150 words
 - act_6 (code_lens / Guided Code Walkthrough, 3 beats): 110–135 words
 - act_7 (recap / Timeless Mental Model, 1–2 beats): 55–75 words`
-      : `TOTAL script length: 1,150–1,350 words (~8.5 to 10.5 MINUTES spoken — a calm, rich, full-length 3Blue1Brown masterclass where ZERO concepts are rushed!).
+      : `TOTAL script length: 1,150–1,350 words (~8.5 to 10.5 MINUTES spoken — a calm, rich, full-length visual masterclass where ZERO concepts are rushed!).
 Hit these generous per-chapter targets so every single concept breathes naturally:
 - act_1 (hook / Why This Repo Exists, 3 beats): 140–170 words (~1.2 min). Paint the vivid real-world problem BEFORE this repo existed so the viewer genuinely feels why it had to be built.
 - act_2 (use_cases / Real-World Use Cases, 3 beats — one beat per use case, highlightIndex 0, 1, 2): 150–185 words (~1.3 min). Walk through all 3 real-world use cases with concrete examples.
@@ -367,7 +367,7 @@ Hit these generous per-chapter targets so every single concept breathes naturall
 - act_6 (code_lens / Guided Code Walkthrough, 3 beats): 190–230 words (~1.7 min — ~65–75 words per code file!). Explain what the highlighted lines actually do in plain English so a newcomer can read along comfortably.
 - act_7 (recap / The Timeless Mental Model, 2 beats): 85–110 words (~0.8 min). Zoom out and leave the viewer with the big CS mental model forever.`;
 
-  const system = `You are a 3Blue1Brown Teacher & Visual Director turning a verified software architecture into a 7-Chapter FIRST-PRINCIPLES Masterclass Storyboard JSON.
+  const system = `You are a Master CS Teacher & Visual Director turning a verified software architecture into a 7-Chapter FIRST-PRINCIPLES Masterclass Storyboard JSON.
 
 Voice & Style:
 ${toneGuide[tone]}
@@ -471,7 +471,7 @@ CRITICAL RULES:
     takeaways: grounded.takeaways,
   };
 
-  const user = `Choreograph the 6-Act 3Blue1Brown storyboard JSON from this verified engineering graph:\n\n${JSON.stringify(
+  const user = `Choreograph the 7-Chapter visual storyboard JSON from this verified engineering graph:\n\n${JSON.stringify(
     groundedPayload,
     null,
     2
@@ -615,7 +615,7 @@ function estimateInitialTimeline(director: DirectorPass): {
   captions: CaptionCue[];
   totalDurationInFrames: number;
 } {
-  // ~2.6 words/sec natural Grant Sanderson cadence (overwritten with real TTS durations in Phase 2)
+  // ~2.6 words/sec calm teacher cadence (overwritten with real TTS durations in Phase 2)
   const WORDS_PER_SEC = 2.6;
   const ACT_BREATH_FRAMES = Math.round(0.45 * VIDEO_FPS);
 
@@ -765,10 +765,10 @@ export async function generateVideoPlan(options: GeneratePlanOptions): Promise<V
     elapsedMs: grounded.elapsedMs,
   });
 
-  // Stage 2C: Pass 2 — 3Blue1Brown Screenwriter & Beat Director
+  // Stage 2C: Pass 2 — Visual Screenwriter & Beat Director
   emit({
     stage: "director_pass",
-    label: "Choreographing 6-act 3Blue1Brown storyboard & narration",
+    label: "Choreographing 7-chapter visual storyboard & narration",
     detail: `Fireworks ${pass2RequestedModel}`,
     model: pass2RequestedModel,
   });
@@ -901,7 +901,7 @@ export async function generateVideoPlan(options: GeneratePlanOptions): Promise<V
   const manimStarted = Date.now();
   emit({
     stage: "layout_assembly",
-    label: "Rendering bespoke Manim CE 3Blue1Brown animations in Docker",
+    label: "Rendering bespoke Manim CE animations",
     detail: "Choreographing beat-locked vector morphing scenes for Hook, Use Cases, CS Principles & Recap",
   });
   finalPlan = await synthesizeManimClipsForPlan(finalPlan, (msg) => {

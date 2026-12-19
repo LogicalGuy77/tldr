@@ -17,6 +17,7 @@ import { HookScene } from "./components/HookScene";
 import { KineticCaptions } from "./components/KineticCaptions";
 import { LivingArchitectureGraph } from "./components/LivingArchitectureGraph";
 import { NumberPlane } from "./components/NumberPlane";
+import { INTRO_STING_SEC, TldrIntroSting } from "./components/TldrIntroSting";
 import { UseCasesScene } from "./components/UseCasesScene";
 import { clamp01, computeContinuousCamera, findActiveActAndBeat } from "./theme";
 
@@ -28,7 +29,7 @@ export type CodePlaneCompositionProps = {
   mediaBaseUrl?: string;
 };
 
-export const CodePlaneComposition: React.FC<CodePlaneCompositionProps> = ({
+const MainTimelineComposition: React.FC<CodePlaneCompositionProps> = ({
   plan,
   showCaptions = true,
   enableAmbient = true,
@@ -36,7 +37,8 @@ export const CodePlaneComposition: React.FC<CodePlaneCompositionProps> = ({
   mediaBaseUrl = "",
 }) => {
   const frame = useCurrentFrame();
-  const { fps, durationInFrames } = useVideoConfig();
+  const { fps } = useVideoConfig();
+  const durationInFrames = plan.totalDurationInFrames;
 
   const nodeMap = useMemo(
     () => new Map<string, ArchNode>(plan.architecture.nodes.map((n) => [n.id, n])),
@@ -167,10 +169,10 @@ export const CodePlaneComposition: React.FC<CodePlaneCompositionProps> = ({
 
   return (
     <AbsoluteFill style={{ backgroundColor: "#050811" }}>
-      {/* 1. Infinite 3Blue1Brown Mathematical Coordinate Plane */}
+      {/* 1. Infinite Mathematical Coordinate Plane */}
       <NumberPlane camera={camera} showFourierRibbon={hookOpacity} />
 
-      {/* 1B. Bespoke Manim CE 3Blue1Brown Motion Clips (Rendered via Docker) */}
+      {/* 1B. Bespoke Manim CE Motion Clips */}
       {plan.acts.map((a) =>
         a.manimVideoUrl ? (
           <Sequence
@@ -284,7 +286,7 @@ export const CodePlaneComposition: React.FC<CodePlaneCompositionProps> = ({
         ) : null
       )}
 
-      {/* 9. Audio Mix: Choreographed 3b1b Sound Effects (Ticks, Packet Chimes, Zoom Whooshes) */}
+      {/* 9. Audio Mix: Choreographed Sound Effects (Ticks, Packet Chimes, Zoom Whooshes) */}
       {enableSfx &&
         sfxCues.map((cue) => (
           <Sequence
@@ -296,6 +298,36 @@ export const CodePlaneComposition: React.FC<CodePlaneCompositionProps> = ({
             <Audio src={resolveMedia(cue.src)} volume={cue.volume} />
           </Sequence>
         ))}
+    </AbsoluteFill>
+  );
+};
+
+export const CodePlaneComposition: React.FC<CodePlaneCompositionProps> = (props) => {
+  const { plan, enableSfx = true, mediaBaseUrl = "" } = props;
+  const introFrames = Math.round((plan.fps || 30) * INTRO_STING_SEC);
+  const introAudioFrames = Math.round((plan.fps || 30) * 2.4);
+  const resolveMedia = (url: string) =>
+    url.startsWith("http") ? url : `${mediaBaseUrl}${url}`;
+
+  return (
+    <AbsoluteFill style={{ backgroundColor: "#050811" }}>
+      {/* 2.0-Second Cinematic tldr Brand Intro Sting */}
+      <Sequence from={0} durationInFrames={introFrames}>
+        <TldrIntroSting repoFullName={`${plan.repo.owner} / ${plan.repo.name}`} />
+        <FilmGrain />
+      </Sequence>
+
+      {/* Warm Cmaj9 Felt-Piano Cinematic Intro Music Sting (2.4s smooth tail into Chapter 1) */}
+      {enableSfx && (
+        <Sequence from={0} durationInFrames={introAudioFrames} layout="none">
+          <Audio src={resolveMedia("/audio/tldr-intro.wav")} volume={0.68} />
+        </Sequence>
+      )}
+
+      {/* Main 7-Chapter Masterclass Timeline */}
+      <Sequence from={introFrames} durationInFrames={plan.totalDurationInFrames}>
+        <MainTimelineComposition {...props} />
+      </Sequence>
     </AbsoluteFill>
   );
 };

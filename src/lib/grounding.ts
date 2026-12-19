@@ -213,7 +213,7 @@ export async function verifyAndGroundArchitecture(
 ): Promise<GroundedArchitecture> {
   const startedAt = Date.now();
 
-  // 1. Normalize layers with signature 3Blue1Brown palette
+  // 1. Normalize layers with curated midnight-navy editorial palette
   const layers: Layer[] = raw.layers.slice(0, 4).map((layer, idx) => ({
     id: layer.id.trim() || `layer_${idx + 1}`,
     label: layer.label.trim(),

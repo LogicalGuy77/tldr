@@ -463,7 +463,7 @@ function resolveImportTarget(
 function githubHeaders(): Record<string, string> {
   const headers: Record<string, string> = {
     Accept: "application/vnd.github+json",
-    "User-Agent": "CodePlane-Buildathon/1.0",
+    "User-Agent": "tldr-explainer/1.0",
   };
   if (process.env.GITHUB_TOKEN) {
     headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;

@@ -223,7 +223,7 @@ export function computeArchitectureLayout(
       idxInRow.set(n.id, i);
     });
   } else {
-    // Spacious 2-Row Serpentine Pipeline (ByteByteGo × Stripe style)
+    // Spacious 2-Row Serpentine Pipeline Layout
     // Top row flows Left -> Right; Bottom row flows Right -> Left so the return arrow glides up cleanly!
     const topCount = Math.ceil(ordered.length / 2);
     const topNodes = ordered.slice(0, topCount);

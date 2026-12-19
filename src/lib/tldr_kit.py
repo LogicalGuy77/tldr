@@ -1,12 +1,12 @@
 """
-CodePlane Manim CE Design System (v1.0)
-Collision-proof, museum-grade 3Blue1Brown visual primitives.
-Automatically mounted into /manim/codeplane_kit.py for every render.
+tldr Manim CE Design System (v1.0)
+Collision-proof, editorial blackboard visual primitives.
+Automatically mounted into /manim/tldr_kit.py for every render.
 """
 from manim import *
 import numpy as np
 
-# Curated 3Blue1Brown Midnight-Navy Palette
+# Curated Midnight-Navy Editorial Palette
 BG = "#080D1A"
 CARD = "#111A2E"
 CARD_ALT = "#0D1526"
@@ -21,7 +21,7 @@ BORDER_DIM = "#26344F"
 
 
 def setup_canvas(scene: Scene):
-    """Apply the unified CodePlane midnight-navy blackboard background."""
+    """Apply the unified tldr midnight-navy blackboard background."""
     scene.camera.background_color = BG
 
 
@@ -185,7 +185,7 @@ def make_clean_arrow(
     tip_len = max(0.08, min(0.18, dist * 0.24))
 
     if curved:
-        arr = CurvedArrow(
+        return CurvedArrow(
             start_point=p1,
             end_point=p2,
             angle=angle,
@@ -193,7 +193,6 @@ def make_clean_arrow(
             stroke_width=stroke_width,
             tip_length=tip_len,
         )
-        return arr
 
     return Arrow(
         start=start,

@@ -19,9 +19,9 @@ const mono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "CodePlane — 3Blue1Brown Architectural Video Explainers for GitHub",
+  title: "tldr; — Visual Architecture Explainers for GitHub",
   description:
-    "Paste any GitHub URL to generate a 3Blue1Brown-style animated explainer video in seconds powered by Fireworks Ultra-Fast Nexus.",
+    "Paste any GitHub URL to generate an animated, narrated architectural explainer video from first principles powered by Fireworks Ultra-Fast Nexus.",
 };
 
 export default function RootLayout({

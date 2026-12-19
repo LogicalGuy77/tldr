@@ -36,7 +36,7 @@ export const NumberPlane: React.FC<NumberPlaneProps> = ({
   const parallaxY = (540 - camera.cy) * 0.32;
   const parallaxScale = 1 + (camera.zoom - 1) * 0.32;
 
-  // Build gentle 3Blue1Brown-style Fourier harmonic wave path along bottom during Hook
+  // Build gentle harmonic wave path along bottom during Hook
   let fourierPath = "";
   if (showFourierRibbon > 0.01) {
     const pts: string[] = [];

@@ -42,10 +42,22 @@ export async function POST(req: NextRequest) {
 
   const stream = new ReadableStream({
     async start(controller) {
+      let closed = false;
       const send = (event: GenerationProgressEvent) => {
+        if (closed) return;
         const line = `data: ${JSON.stringify(event)}\n\n`;
         controller.enqueue(encoder.encode(line));
       };
+
+      // 15-second SSE keepalive heartbeat so reverse proxies (Railway/Render/Cloudflare) never drop long renders
+      const heartbeat = setInterval(() => {
+        if (closed) return;
+        try {
+          controller.enqueue(encoder.encode(": keepalive\n\n"));
+        } catch {
+          // stream already closed
+        }
+      }, 15_000);
 
       try {
         await generateVideoPlan({
@@ -66,6 +78,8 @@ export async function POST(req: NextRequest) {
           error: message,
         });
       } finally {
+        clearInterval(heartbeat);
+        closed = true;
         controller.close();
       }
     },
@@ -76,6 +90,7 @@ export async function POST(req: NextRequest) {
       "Content-Type": "text/event-stream; charset=utf-8",
       "Cache-Control": "no-cache, no-transform",
       Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
     },
   });
 }

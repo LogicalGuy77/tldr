@@ -18,7 +18,7 @@ export const FilmGrain: React.FC = () => {
           mixBlendMode: "overlay",
         }}
       >
-        <filter id="codeplaneFilmGrain">
+        <filter id="tldrFilmGrain">
           <feTurbulence
             type="fractalNoise"
             baseFrequency="0.78"
@@ -27,7 +27,7 @@ export const FilmGrain: React.FC = () => {
           />
           <feColorMatrix type="saturate" values="0" />
         </filter>
-        <rect width="100%" height="100%" filter="url(#codeplaneFilmGrain)" />
+        <rect width="100%" height="100%" filter="url(#tldrFilmGrain)" />
       </svg>
     </AbsoluteFill>
   );

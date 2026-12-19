@@ -292,7 +292,7 @@ export const CodeLensOverlay: React.FC<CodeLensOverlayProps> = ({
         </div>
       </div>
 
-      {/* 3Blue1Brown Persistent Context: Docked 20% Architecture Minimap (Top-Right!) */}
+      {/* Persistent Context: Docked 20% Architecture Minimap (Top-Right) */}
       <div
         style={{
           position: "absolute",
