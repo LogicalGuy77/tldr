@@ -1,3 +1,4 @@
+import { evolvePath } from "@remotion/paths";
 import React from "react";
 import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import type { Act, ArchEdge, ArchNode, Beat, VideoPlan } from "@/lib/schema";
@@ -225,12 +226,15 @@ export const LivingArchitectureGraph: React.FC<LivingArchitectureGraphProps> = (
         minY = Math.min(minY, l.y - l.height / 2);
         maxY = Math.max(maxY, l.y + l.height / 2);
       }
+      const boxH = maxY - minY;
+      // Only draw a shared dashed band if all members of this layer sit on the same row
+      if (boxH > 180) return null;
       return {
         layer,
-        x: minX - 28,
-        y: minY - 46,
-        width: maxX - minX + 56,
-        height: maxY - minY + 74,
+        x: minX - 24,
+        y: minY - 42,
+        width: maxX - minX + 48,
+        height: boxH + 66,
       };
     })
     .filter((b): b is NonNullable<typeof b> => b !== null);
@@ -358,7 +362,16 @@ export const LivingArchitectureGraph: React.FC<LivingArchitectureGraphProps> = (
 
             const pts = getEdgePoints(edge, nodeMap);
             const pathD = buildSmoothEdgePath(pts);
-            const len = polylineLength(pts) * 1.15;
+            let evolvedDashArray: string | number = polylineLength(pts) * 1.15;
+            let evolvedDashOffset: number =
+              polylineLength(pts) * 1.15 * (1 - drawProgress);
+            try {
+              const evolved = evolvePath(drawProgress, pathD);
+              evolvedDashArray = evolved.strokeDasharray;
+              evolvedDashOffset = evolved.strokeDashoffset;
+            } catch {
+              // fallback to polylineLength
+            }
 
             const isActiveEdge = activeEdgeObj?.id === edge.id || recapEdgeObj?.id === edge.id;
             const isVisitedEdge = completedHopEdgeIds.has(edge.id);
@@ -367,15 +380,15 @@ export const LivingArchitectureGraph: React.FC<LivingArchitectureGraphProps> = (
               ? B1B.yellow
               : isVisitedEdge
               ? B1B.cyan
-              : "#475569";
+              : "#7DD3FC";
             const strokeOpacity = isActiveEdge
               ? 0.98
               : isVisitedEdge
-              ? 0.78
+              ? 0.85
               : isFlowAct
-              ? 0.3
-              : 0.65;
-            const strokeWidth = isActiveEdge ? 4.2 : isVisitedEdge ? 3 : 2.2;
+              ? 0.38
+              : 0.72;
+            const strokeWidth = isActiveEdge ? 4.4 : isVisitedEdge ? 3.2 : 2.6;
 
             return (
               <g key={`${edge.id}-${edgeIdx}`}>
@@ -395,8 +408,8 @@ export const LivingArchitectureGraph: React.FC<LivingArchitectureGraphProps> = (
                   stroke={strokeColor}
                   strokeOpacity={strokeOpacity}
                   strokeWidth={strokeWidth}
-                  strokeDasharray={len}
-                  strokeDashoffset={len * (1 - drawProgress)}
+                  strokeDasharray={evolvedDashArray}
+                  strokeDashoffset={evolvedDashOffset}
                   strokeLinecap="round"
                   markerEnd={
                     drawProgress > 0.85
@@ -460,6 +473,9 @@ export const LivingArchitectureGraph: React.FC<LivingArchitectureGraphProps> = (
                 : layerColor;
 
             const shortFile = formatCleanPath(node.filePath);
+            const displayLabel =
+              node.label.length > 22 ? `${node.label.slice(0, 21)}…` : node.label;
+            const layerLabel = (layerMap.get(node.layerId)?.label ?? "MODULE").toUpperCase();
             const isAct2Spotlight = latestAct2Node?.id === node.id;
 
             return (
@@ -471,41 +487,62 @@ export const LivingArchitectureGraph: React.FC<LivingArchitectureGraphProps> = (
                 {/* Concentric 3b1b Halo Ripple on Request Packet Arrival */}
                 {impactProgress > 0.01 && (
                   <rect
-                    x={left - impactProgress * 26}
-                    y={top - impactProgress * 18}
-                    width={width + impactProgress * 52}
-                    height={height + impactProgress * 36}
-                    rx={18 + impactProgress * 8}
+                    x={left - impactProgress * 28}
+                    y={top - impactProgress * 20}
+                    width={width + impactProgress * 56}
+                    height={height + impactProgress * 40}
+                    rx={20 + impactProgress * 8}
                     fill="none"
                     stroke={B1B.yellow}
-                    strokeWidth={3 * (1 - impactProgress)}
+                    strokeWidth={3.2 * (1 - impactProgress)}
                     opacity={(1 - impactProgress) * 0.9}
                   />
                 )}
 
+                {/* Layered Soft Depth Shadow */}
+                <rect
+                  x={left + 2}
+                  y={top + 10}
+                  width={width}
+                  height={height}
+                  rx={16}
+                  fill="rgba(0, 0, 0, 0.48)"
+                />
+
                 {/* Subtle Ambient Back-Glow for Active Node */}
                 {(isEmphasized || isAct2Spotlight) && (
                   <rect
-                    x={left - 4}
-                    y={top - 4}
-                    width={width + 8}
-                    height={height + 8}
-                    rx={18}
+                    x={left - 5}
+                    y={top - 5}
+                    width={width + 10}
+                    height={height + 10}
+                    rx={20}
                     fill="none"
                     stroke={borderColor}
-                    strokeOpacity={isAct2Spotlight ? 0.34 : 0.28}
-                    strokeWidth={8}
+                    strokeOpacity={isAct2Spotlight ? 0.36 : 0.3}
+                    strokeWidth={9}
                   />
                 )}
 
-                {/* Card Fill */}
+                {/* Glass Depth Card Fill */}
                 <rect
                   x={left}
                   y={top}
                   width={width}
                   height={height}
-                  rx={14}
-                  fill="rgba(11, 17, 32, 0.94)"
+                  rx={16}
+                  fill="rgba(12, 19, 36, 0.96)"
+                />
+
+                {/* Subtle Top Specular Accent Line */}
+                <line
+                  x1={left + 20}
+                  y1={top + 1.5}
+                  x2={left + width - 20}
+                  y2={top + 1.5}
+                  stroke={borderColor}
+                  strokeOpacity={0.55}
+                  strokeWidth={1.5}
                 />
 
                 {/* Self-Drawing Vector Border (Manim Create() style) */}
@@ -514,39 +551,65 @@ export const LivingArchitectureGraph: React.FC<LivingArchitectureGraphProps> = (
                   y={top}
                   width={width}
                   height={height}
-                  rx={14}
+                  rx={16}
                   fill="none"
                   stroke={borderColor}
-                  strokeWidth={isEmphasized || isAct2Spotlight ? 3.2 : 2.2}
+                  strokeWidth={isEmphasized || isAct2Spotlight ? 2.8 : 1.9}
                   strokeDasharray={perimeter}
                   strokeDashoffset={perimeter * (1 - strokeDraw)}
                 />
 
-                {/* Role-Specific Vector Icon Badge */}
-                {renderRoleIcon(node, left + 26, top + 28, borderColor)}
+                {/* Dedicated Tinted Icon Badge on Left */}
+                <rect
+                  x={left + 16}
+                  y={cy - 24}
+                  width={48}
+                  height={48}
+                  rx={12}
+                  fill={borderColor}
+                  fillOpacity={0.12}
+                  stroke={borderColor}
+                  strokeOpacity={0.38}
+                  strokeWidth={1.2}
+                />
+                {renderRoleIcon(node, left + 40, cy, borderColor)}
 
-                {/* Node Title */}
+                {/* Crisp Layer Micro-Tag */}
                 <text
-                  x={cx + 8}
-                  y={cy - 6}
+                  x={left + 78}
+                  y={top + 28}
+                  fill={borderColor}
+                  fontSize={10.5}
+                  fontWeight={700}
+                  letterSpacing="0.1em"
+                  textAnchor="start"
+                  fontFamily="var(--font-mono), monospace"
+                  opacity={0.78}
+                >
+                  {layerLabel.slice(0, 22)}
+                </text>
+
+                {/* Left-Aligned Node Title (Guaranteed Zero Overflow) */}
+                <text
+                  x={left + 78}
+                  y={cy + 6}
                   fill={B1B.white}
-                  fontSize={20}
-                  fontWeight={600}
-                  textAnchor="middle"
+                  fontSize={19}
+                  fontWeight={700}
+                  textAnchor="start"
                   fontFamily="var(--font-sans), system-ui, sans-serif"
                 >
-                  {node.label}
+                  {displayLabel}
                 </text>
 
                 {/* Verified Clean Source Path */}
                 <text
-                  x={cx + 8}
-                  y={cy + 24}
-                  fill={borderColor}
-                  fontSize={13.5}
-                  textAnchor="middle"
+                  x={left + 78}
+                  y={top + height - 20}
+                  fill="#94A3B8"
+                  fontSize={12.5}
+                  textAnchor="start"
                   fontFamily="var(--font-mono), monospace"
-                  opacity={0.92}
                 >
                   {shortFile}
                 </text>
@@ -608,23 +671,21 @@ export const LivingArchitectureGraph: React.FC<LivingArchitectureGraphProps> = (
         </svg>
       </div>
 
-      {/* Act 3 Live Data Transform HUD (Pinned cleanly at top below chapter bar) */}
+      {/* Clean Floating Editorial Request Flow Callout (No Heavy Dashboard Box) */}
       {activePacketAction && (
         <div
           style={{
             position: "absolute",
-            top: 94,
+            top: 72,
             left: "50%",
             transform: "translateX(-50%)",
-            maxWidth: 1680,
+            maxWidth: 1620,
             display: "flex",
             alignItems: "center",
-            gap: 16,
-            padding: "11px 24px",
-            borderRadius: 14,
-            backgroundColor: "rgba(8, 13, 26, 0.94)",
-            border: "1.5px solid rgba(255, 255, 0, 0.42)",
-            boxShadow: "0 12px 40px rgba(0, 0, 0, 0.58)",
+            gap: 18,
+            padding: "8px 24px",
+            borderBottom: "1px solid rgba(255, 255, 0, 0.35)",
+            backgroundColor: "rgba(5, 8, 17, 0.72)",
             opacity: interpolate(beatProgress, [0, 0.12, 0.92, 1], [0, 1, 1, 0.85], {
               extrapolateLeft: "clamp",
               extrapolateRight: "clamp",
@@ -633,23 +694,21 @@ export const LivingArchitectureGraph: React.FC<LivingArchitectureGraphProps> = (
         >
           <span
             style={{
-              padding: "4px 10px",
-              borderRadius: 6,
-              backgroundColor: "rgba(255, 255, 0, 0.14)",
               color: B1B.yellow,
               fontFamily: "var(--font-mono), monospace",
               fontSize: 14,
               fontWeight: 700,
+              letterSpacing: "0.08em",
               flexShrink: 0,
             }}
           >
-            STEP {flowBeatIndex + 1} / {totalFlowBeats}
+            {flowBeatIndex + 1}/{totalFlowBeats}
           </span>
           <span
             style={{
-              fontFamily: "var(--font-mono), monospace",
-              fontSize: 15,
-              color: "#CBD5E1",
+              fontFamily: "var(--font-serif), Georgia, serif",
+              fontSize: 24,
+              color: "#E2E8F0",
               maxWidth: 620,
               overflow: "hidden",
               textOverflow: "ellipsis",
@@ -658,13 +717,13 @@ export const LivingArchitectureGraph: React.FC<LivingArchitectureGraphProps> = (
           >
             {activePacketAction.payloadBefore}
           </span>
-          <span style={{ color: B1B.cyan, fontSize: 18, fontWeight: 700, flexShrink: 0 }}>
-            ──▶
+          <span style={{ color: B1B.cyan, fontSize: 20, fontWeight: 700, flexShrink: 0 }}>
+            ➜
           </span>
           <span
             style={{
-              fontFamily: "var(--font-mono), monospace",
-              fontSize: 15,
+              fontFamily: "var(--font-serif), Georgia, serif",
+              fontSize: 24,
               color: B1B.green,
               fontWeight: 600,
               maxWidth: 620,
@@ -678,34 +737,30 @@ export const LivingArchitectureGraph: React.FC<LivingArchitectureGraphProps> = (
         </div>
       )}
 
-      {/* Act 2 Live Role Callout HUD */}
+      {/* Clean Floating Editorial Module Role Callout */}
       {activeAct.type === "architecture" && (
         <div
           style={{
             position: "absolute",
-            top: 94,
+            top: 72,
             left: "50%",
             transform: "translateX(-50%)",
-            maxWidth: 1520,
+            maxWidth: 1480,
             display: "flex",
-            alignItems: "center",
-            gap: 14,
-            padding: "10px 26px",
-            borderRadius: 14,
-            backgroundColor: "rgba(8, 13, 26, 0.92)",
-            border: "1px solid rgba(88, 196, 221, 0.38)",
-            boxShadow: "0 10px 32px rgba(0, 0, 0, 0.5)",
+            alignItems: "baseline",
+            gap: 16,
+            padding: "8px 24px",
+            borderBottom: "1px solid rgba(88, 196, 221, 0.3)",
+            backgroundColor: "rgba(5, 8, 17, 0.7)",
           }}
         >
           <span
             style={{
-              padding: "4px 10px",
-              borderRadius: 6,
-              backgroundColor: "rgba(88, 196, 221, 0.14)",
               color: B1B.cyan,
               fontFamily: "var(--font-mono), monospace",
-              fontSize: 13,
+              fontSize: 14,
               fontWeight: 700,
+              letterSpacing: "0.08em",
               flexShrink: 0,
             }}
           >
@@ -714,7 +769,7 @@ export const LivingArchitectureGraph: React.FC<LivingArchitectureGraphProps> = (
           <span
             style={{
               fontFamily: "var(--font-serif), Georgia, serif",
-              fontSize: 24,
+              fontSize: 25,
               color: B1B.white,
             }}
           >

@@ -1,7 +1,8 @@
 import React from "react";
-import { AbsoluteFill, interpolate, spring, useVideoConfig } from "remotion";
+import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import type { Beat, VerifiedCodeSpotlight, VideoPlan } from "@/lib/schema";
 import { B1B, clamp01, easeOutCubic } from "../theme";
+import { RoughAnnotation } from "./RoughAnnotation";
 
 interface CodeLensOverlayProps {
   plan: VideoPlan;
@@ -17,6 +18,7 @@ export const CodeLensOverlay: React.FC<CodeLensOverlayProps> = ({
   opacity,
 }) => {
   const { fps } = useVideoConfig();
+  const frame = useCurrentFrame();
 
   if (opacity <= 0.01) return null;
 
@@ -35,18 +37,18 @@ export const CodeLensOverlay: React.FC<CodeLensOverlayProps> = ({
   const windowSpring = spring({
     frame: beatElapsed,
     fps,
-    config: { damping: 18, stiffness: 120 },
+    config: { damping: 20, stiffness: 110 },
   });
 
-  // Yellow focus beam sweeps smoothly across lines after card lands
   const beamProgress = easeOutCubic(clamp01((beatElapsed - 12) / 28));
-  // Progressive character-by-character typing reveal for the highlighted key lines (~2s so viewer has ample reading time!)
-  const typingProgress = clamp01((beatElapsed - 16) / Math.min(beatDuration * 0.32, 115));
-  const calloutArrowProgress = easeOutCubic(clamp01((beatElapsed - 36) / 30));
+  const typingProgress = clamp01(
+    (beatElapsed - 16) / Math.min(beatDuration * 0.32, 115)
+  );
+  const roughArrowProgress = easeOutCubic(clamp01((beatElapsed - 34) / 34));
   const calloutCardSpring = spring({
-    frame: Math.max(0, beatElapsed - 42),
+    frame: Math.max(0, beatElapsed - 40),
     fps,
-    config: { damping: 18, stiffness: 110 },
+    config: { damping: 18, stiffness: 105 },
   });
 
   const calloutText =
@@ -63,7 +65,6 @@ export const CodeLensOverlay: React.FC<CodeLensOverlayProps> = ({
       ? activeBeat.action.highlightEnd
       : spotlight.highlightEnd;
 
-  // Locate vertical anchor center of the highlighted code rows for the curved SVG arrow
   const firstHighlightIdx = Math.max(
     0,
     spotlight.lines.findIndex((l) => l.lineNumber >= highlightStart)
@@ -73,56 +74,48 @@ export const CodeLensOverlay: React.FC<CodeLensOverlayProps> = ({
     spotlight.lines.findIndex((l) => l.lineNumber >= highlightEnd)
   );
   const midRowIdx = (firstHighlightIdx + lastHighlightIdx) / 2;
-  const rowHeightPx = 38;
-  const codeTopOffsetY = 232;
-  const arrowStartY = Math.min(790, Math.max(260, codeTopOffsetY + midRowIdx * rowHeightPx));
+  const rowHeightPx = 40;
+  const codeTopOffsetY = 200;
+  const arrowStartY = Math.min(760, Math.max(240, codeTopOffsetY + midRowIdx * rowHeightPx));
 
-  // Curved SVG arrow from code block right edge (x=1270) to callout card left edge (x=1395)
-  const arrowPath = `M 1255 ${arrowStartY} C 1315 ${arrowStartY}, 1320 465, 1392 465`;
-  const arrowLen = 280;
+  const activeNode = plan.architecture.nodes.find((n) => n.id === spotlight.nodeId);
+  const pulse = 0.55 + 0.45 * Math.sin(frame * 0.12);
 
   return (
     <AbsoluteFill
       style={{
         opacity,
-        backgroundColor: "rgba(5, 8, 17, 0.52)",
+        backgroundColor: "rgba(5, 8, 17, 0.76)",
         pointerEvents: "none",
       }}
     >
-      {/* Main Frosted 3b1b Code Window (Left/Center-Left 1160px) */}
+      {/* Frameless Editorial Code Stage (No tacky macOS traffic-light chrome!) */}
       <div
         style={{
           position: "absolute",
-          left: 96,
-          top: 132,
-          width: 1170,
-          borderRadius: 20,
-          border: "1.5px solid rgba(88, 196, 221, 0.42)",
-          backgroundColor: "rgba(8, 13, 25, 0.96)",
-          boxShadow:
-            "0 28px 90px rgba(0, 0, 0, 0.78), 0 0 60px rgba(88, 196, 221, 0.14)",
+          left: 88,
+          top: 96,
+          width: 1180,
+          borderRadius: 16,
+          borderLeft: `2px solid rgba(88, 196, 221, 0.45)`,
+          backgroundColor: "rgba(7, 11, 22, 0.90)",
+          boxShadow: "0 28px 90px rgba(0, 0, 0, 0.72)",
           overflow: "hidden",
-          transform: `scale(${0.92 + windowSpring * 0.08}) translateY(${(1 - windowSpring) * 28}px)`,
+          transform: `scale(${0.95 + windowSpring * 0.05}) translateY(${(1 - windowSpring) * 20}px)`,
           opacity: windowSpring,
         }}
       >
-        {/* Minimal Editor Header Bar */}
+        {/* Minimal Editorial File Header */}
         <div
           style={{
             display: "flex",
-            alignItems: "center",
+            alignItems: "baseline",
             justifyContent: "space-between",
-            padding: "16px 26px",
-            borderBottom: "1px solid rgba(51, 65, 85, 0.7)",
-            backgroundColor: "rgba(15, 23, 42, 0.85)",
+            padding: "20px 30px 14px 30px",
+            borderBottom: "1px solid rgba(51, 65, 85, 0.45)",
           }}
         >
-          <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-            <div style={{ display: "flex", gap: 8 }}>
-              <span style={{ width: 12, height: 12, borderRadius: "50%", backgroundColor: "#FC6255" }} />
-              <span style={{ width: 12, height: 12, borderRadius: "50%", backgroundColor: "#F0AC5F" }} />
-              <span style={{ width: 12, height: 12, borderRadius: "50%", backgroundColor: "#83C167" }} />
-            </div>
+          <div style={{ display: "flex", alignItems: "baseline", gap: 16 }}>
             <span
               style={{
                 fontFamily: "var(--font-mono), monospace",
@@ -133,44 +126,35 @@ export const CodeLensOverlay: React.FC<CodeLensOverlayProps> = ({
             >
               {spotlight.filePath}
             </span>
-          </div>
-
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
             <span
               style={{
-                padding: "4px 12px",
-                borderRadius: 8,
-                backgroundColor: "rgba(255, 255, 0, 0.12)",
-                border: "1px solid rgba(255, 255, 0, 0.35)",
+                fontFamily: "var(--font-mono), monospace",
+                fontSize: 16,
                 color: B1B.yellow,
-                fontFamily: "var(--font-mono), monospace",
-                fontSize: 15,
-                fontWeight: 600,
+                opacity: 0.9,
               }}
             >
-              ƒ {spotlight.symbolName}
-            </span>
-            <span
-              style={{
-                padding: "4px 10px",
-                borderRadius: 8,
-                backgroundColor: "rgba(131, 193, 103, 0.14)",
-                color: B1B.green,
-                fontFamily: "var(--font-mono), monospace",
-                fontSize: 13,
-              }}
-            >
-              VERIFIED · L{highlightStart}–L{highlightEnd}
+              ƒ {spotlight.symbolName}()
             </span>
           </div>
+          <span
+            style={{
+              fontFamily: "var(--font-mono), monospace",
+              fontSize: 14,
+              color: B1B.green,
+              opacity: 0.85,
+            }}
+          >
+            L{highlightStart}–L{highlightEnd}
+          </span>
         </div>
 
-        {/* Synchronous Pre-Tokenized Shiki Code Rows (Prefilled context + Live Typing on key lines!) */}
+        {/* Prefilled Context + Live Progressive Typing on Spotlighted Lines */}
         <div
           style={{
-            padding: "20px 0",
+            padding: "18px 0 24px 0",
             fontFamily: "var(--font-mono), monospace",
-            fontSize: 21,
+            fontSize: 22,
             lineHeight: `${rowHeightPx}px`,
           }}
         >
@@ -194,14 +178,17 @@ export const CodeLensOverlay: React.FC<CodeLensOverlayProps> = ({
                 line.lineNumber >= highlightStart &&
                 line.lineNumber <= highlightEnd;
 
-              const lineCascade = clamp01((beatElapsed - lineIdx * 0.9) / 10);
+              const lineCascade = clamp01((beatElapsed - lineIdx * 0.8) / 10);
               const rowOpacity =
                 lineCascade *
                 (isHighlighted
                   ? 1
-                  : interpolate(beamProgress, [0, 1], [0.75, 0.28]));
+                  : interpolate(beamProgress, [0, 1], [0.68, 0.25]));
 
-              const lineLen = line.tokens.reduce((s, t) => s + t.content.length, 0);
+              const lineLen = line.tokens.reduce(
+                (s, t) => s + t.content.length,
+                0
+              );
               const visibleCharsForLine = isHighlighted
                 ? Math.max(0, Math.min(lineLen, charBudget - consumedChars))
                 : lineLen;
@@ -225,11 +212,10 @@ export const CodeLensOverlay: React.FC<CodeLensOverlayProps> = ({
                     position: "relative",
                     display: "flex",
                     alignItems: "center",
-                    padding: "0 28px",
+                    padding: "0 30px",
                     opacity: rowOpacity,
                   }}
                 >
-                  {/* Glowing 3Blue1Brown Yellow Spotlight Beam */}
                   {isHighlighted && (
                     <div
                       style={{
@@ -239,8 +225,8 @@ export const CodeLensOverlay: React.FC<CodeLensOverlayProps> = ({
                         bottom: 0,
                         width: `${beamProgress * 100}%`,
                         background:
-                          "linear-gradient(90deg, rgba(255, 255, 0, 0.16) 0%, rgba(255, 255, 0, 0.08) 80%, transparent 100%)",
-                        borderLeft: `4px solid ${B1B.yellow}`,
+                          "linear-gradient(90deg, rgba(255, 255, 0, 0.14) 0%, rgba(255, 255, 0, 0.06) 75%, transparent 100%)",
+                        borderLeft: `3.5px solid ${B1B.yellow}`,
                         pointerEvents: "none",
                       }}
                     />
@@ -248,10 +234,10 @@ export const CodeLensOverlay: React.FC<CodeLensOverlayProps> = ({
 
                   <span
                     style={{
-                      width: 58,
+                      width: 56,
                       marginRight: 24,
                       textAlign: "right",
-                      color: isHighlighted ? B1B.yellow : "#64748B",
+                      color: isHighlighted ? B1B.yellow : "#475569",
                       fontSize: 16,
                       userSelect: "none",
                       flexShrink: 0,
@@ -290,7 +276,7 @@ export const CodeLensOverlay: React.FC<CodeLensOverlayProps> = ({
                         style={{
                           display: "inline-block",
                           width: 10,
-                          height: 24,
+                          height: 25,
                           marginLeft: 2,
                           verticalAlign: "middle",
                           backgroundColor: B1B.yellow,
@@ -306,95 +292,155 @@ export const CodeLensOverlay: React.FC<CodeLensOverlayProps> = ({
         </div>
       </div>
 
-      {/* Hand-Drawn Style Curved SVG Callout Arrow */}
-      <svg
-        width={1920}
-        height={1080}
-        viewBox="0 0 1920 1080"
-        style={{ position: "absolute", inset: 0 }}
-      >
-        <defs>
-          <marker
-            id="calloutArrowYellow"
-            viewBox="0 0 12 12"
-            refX="9"
-            refY="6"
-            markerWidth="8"
-            markerHeight="8"
-            orient="auto"
-          >
-            <path d="M 1 1.5 L 11 6 L 1 10.5 z" fill={B1B.yellow} />
-          </marker>
-        </defs>
-        <path
-          d={arrowPath}
-          fill="none"
-          stroke={B1B.yellow}
-          strokeWidth={3.5}
-          strokeLinecap="round"
-          strokeDasharray={arrowLen}
-          strokeDashoffset={arrowLen * (1 - calloutArrowProgress)}
-          markerEnd={calloutArrowProgress > 0.85 ? "url(#calloutArrowYellow)" : undefined}
-        />
-        <circle
-          cx={1255}
-          cy={arrowStartY}
-          r={6 * calloutArrowProgress}
-          fill={B1B.yellow}
-        />
-      </svg>
-
-      {/* Right-Side Insight Callout Card */}
+      {/* 3Blue1Brown Persistent Context: Docked 20% Architecture Minimap (Top-Right!) */}
       <div
         style={{
           position: "absolute",
-          left: 1405,
-          top: 340,
-          width: 425,
-          padding: "28px 30px",
-          borderRadius: 18,
-          backgroundColor: "rgba(11, 17, 32, 0.96)",
-          border: `1.5px solid rgba(255, 255, 0, 0.55)`,
-          boxShadow: "0 20px 60px rgba(0, 0, 0, 0.65), 0 0 36px rgba(255, 255, 0, 0.12)",
-          transform: `translateX(${(1 - calloutCardSpring) * 32}px)`,
+          right: 76,
+          top: 96,
+          width: 430,
+          padding: "16px 18px 12px 18px",
+          borderRadius: 14,
+          backgroundColor: "rgba(8, 13, 25, 0.84)",
+          border: "1px solid rgba(88, 196, 221, 0.25)",
+          opacity: windowSpring,
+        }}
+      >
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            marginBottom: 8,
+            fontFamily: "var(--font-mono), monospace",
+            fontSize: 12,
+            letterSpacing: "0.1em",
+            textTransform: "uppercase",
+            color: B1B.muted,
+          }}
+        >
+          <span>WHERE WE ARE IN THE SYSTEM</span>
+          <span style={{ color: B1B.yellow }}>{activeNode?.label}</span>
+        </div>
+        <svg viewBox="0 0 1920 1080" style={{ width: "100%", height: 175 }}>
+          {plan.architecture.edges.map((e, i) => {
+            const pts = e.points;
+            if (!pts || pts.length < 2) return null;
+            const d = pts
+              .map((p, idx) => `${idx === 0 ? "M" : "L"} ${p.x} ${p.y}`)
+              .join(" ");
+            return (
+              <path
+                key={`mini-${e.id}-${i}`}
+                d={d}
+                fill="none"
+                stroke="#475569"
+                strokeWidth={7}
+                opacity={0.45}
+              />
+            );
+          })}
+          {plan.architecture.nodes.map((n) => {
+            if (!n.layout) return null;
+            const isHere = n.id === spotlight.nodeId;
+            return (
+              <g key={`mini-n-${n.id}`}>
+                {isHere && (
+                  <rect
+                    x={n.layout.x - n.layout.width / 2 - 22}
+                    y={n.layout.y - n.layout.height / 2 - 22}
+                    width={n.layout.width + 44}
+                    height={n.layout.height + 44}
+                    rx={28}
+                    fill="none"
+                    stroke={B1B.yellow}
+                    strokeWidth={14}
+                    opacity={pulse * 0.75}
+                  />
+                )}
+                <rect
+                  x={n.layout.x - n.layout.width / 2}
+                  y={n.layout.y - n.layout.height / 2}
+                  width={n.layout.width}
+                  height={n.layout.height}
+                  rx={18}
+                  fill={isHere ? "rgba(255, 255, 0, 0.28)" : "rgba(15, 23, 42, 0.9)"}
+                  stroke={isHere ? B1B.yellow : "#64748B"}
+                  strokeWidth={isHere ? 14 : 6}
+                />
+              </g>
+            );
+          })}
+        </svg>
+      </div>
+
+      {/* Hand-Sketched RoughJS Chalk Curved Arrow from Highlighted Code -> Teacher Note */}
+      <div
+        style={{
+          position: "absolute",
+          left: 1255,
+          top: Math.min(Math.max(arrowStartY - 85, 300), 540),
+        }}
+      >
+        <RoughAnnotation
+          kind="curve_arrow"
+          width={158}
+          height={145}
+          color={B1B.yellow}
+          progress={roughArrowProgress}
+          strokeWidth={3.2}
+          seed={77 + firstHighlightIdx}
+        />
+      </div>
+
+      {/* Frameless Editorial Teacher Annotation (Right Side, below Minimap) */}
+      <div
+        style={{
+          position: "absolute",
+          right: 76,
+          top: 375,
+          width: 430,
+          padding: "24px 26px",
+          borderLeft: `3px solid ${B1B.yellow}`,
+          backgroundColor: "rgba(10, 15, 28, 0.72)",
+          borderRadius: "0 14px 14px 0",
+          transform: `translateX(${(1 - calloutCardSpring) * 26}px)`,
           opacity: calloutCardSpring,
         }}
       >
         <div
           style={{
             fontFamily: "var(--font-mono), monospace",
-            fontSize: 14,
-            letterSpacing: "0.1em",
+            fontSize: 13,
+            letterSpacing: "0.12em",
             textTransform: "uppercase",
             color: B1B.yellow,
-            marginBottom: 14,
+            marginBottom: 12,
             fontWeight: 700,
           }}
         >
-          ✦ Key Implementation Detail
+          WHY THESE LINES MATTER
         </div>
         <div
           style={{
             fontFamily: "var(--font-serif), Georgia, serif",
-            fontSize: 31,
-            lineHeight: 1.35,
+            fontSize: 33,
+            lineHeight: 1.38,
             color: B1B.white,
           }}
         >
           {calloutText}
         </div>
-        <div
-          style={{
-            marginTop: 22,
-            paddingTop: 16,
-            borderTop: "1px solid rgba(148, 163, 184, 0.2)",
-            fontFamily: "var(--font-mono), monospace",
-            fontSize: 15,
-            color: B1B.cyan,
-          }}
-        >
-          {spotlight.symbolName}() · lines {highlightStart}–{highlightEnd}
-        </div>
+        <RoughAnnotation
+          kind="underline"
+          width={240}
+          height={16}
+          color={B1B.yellow}
+          progress={roughArrowProgress}
+          seed={191}
+          strokeWidth={2}
+          style={{ marginTop: 14, opacity: 0.7 }}
+        />
       </div>
     </AbsoluteFill>
   );

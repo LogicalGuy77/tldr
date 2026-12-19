@@ -11,15 +11,6 @@ interface KineticCaptionsProps {
   showCaptions: boolean;
 }
 
-const ACT_LABELS: Record<Act["type"], string> = {
-  hook: "Why It Matters",
-  insight: "CS Basics",
-  architecture: "Architecture",
-  request_flow: "Request Flow",
-  code_lens: "Live Code",
-  recap: "Takeaways",
-};
-
 export const KineticCaptions: React.FC<KineticCaptionsProps> = ({
   plan,
   activeAct,
@@ -28,7 +19,9 @@ export const KineticCaptions: React.FC<KineticCaptionsProps> = ({
   showCaptions,
 }) => {
   const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { fps, durationInFrames } = useVideoConfig();
+
+  const globalPct = clamp01(frame / Math.max(durationInFrames, 1)) * 100;
 
   // Locate active caption cue at current global frame
   const activeCue = plan.captions.find(
@@ -37,11 +30,16 @@ export const KineticCaptions: React.FC<KineticCaptionsProps> = ({
 
   // Word-level spoken progress using real Phase 2 wordTimings when available
   const currentActSec = actLocalFrame / fps;
-  const activeCueWords = activeCue ? activeCue.text.split(/\s+/).filter(Boolean) : [];
-  const cueDuration = activeCue ? Math.max(activeCue.endFrame - activeCue.startFrame, 1) : 1;
-  const cueProgress = activeCue ? clamp01((frame - activeCue.startFrame) / cueDuration) : 0;
+  const activeCueWords = activeCue
+    ? activeCue.text.split(/\s+/).filter(Boolean)
+    : [];
+  const cueDuration = activeCue
+    ? Math.max(activeCue.endFrame - activeCue.startFrame, 1)
+    : 1;
+  const cueProgress = activeCue
+    ? clamp01((frame - activeCue.startFrame) / cueDuration)
+    : 0;
 
-  // Match words against real wordTimings inside the active act if present
   const actWordTimings = activeAct.wordTimings ?? [];
   const hasRealWordTimings = actWordTimings.length > 0 && activeCue !== undefined;
 
@@ -63,159 +61,92 @@ export const KineticCaptions: React.FC<KineticCaptionsProps> = ({
     }
   }
 
+  const chapterNum = String(activeActIndex + 1).padStart(2, "0");
+
   return (
     <AbsoluteFill style={{ pointerEvents: "none" }}>
-      {/* Top Cinema Chapter Progress HUD */}
+      {/* Whisper-Thin Top Cinema Progress Hairline (Zero Dashboard Chrome!) */}
+      <div
+        style={{
+          position: "absolute",
+          top: 0,
+          left: 0,
+          right: 0,
+          height: 3,
+          backgroundColor: "rgba(148, 163, 184, 0.12)",
+        }}
+      >
+        <div
+          style={{
+            height: "100%",
+            width: `${globalPct}%`,
+            background: `linear-gradient(90deg, ${B1B.cyan}, ${B1B.yellow})`,
+            boxShadow: `0 0 12px ${B1B.cyan}`,
+          }}
+        />
+      </div>
+
+      {/* Minimal Documentary Chapter Watermark (Top-Left, 55% Opacity, Frameless) */}
       <div
         style={{
           position: "absolute",
           top: 26,
-          left: 44,
-          right: 44,
+          left: 48,
           display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 24,
+          alignItems: "baseline",
+          gap: 12,
+          opacity: 0.62,
         }}
       >
-        {/* Left Repo Badge */}
-        <div
+        <span
           style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 10,
-            padding: "8px 16px",
-            borderRadius: 10,
-            backgroundColor: "rgba(8, 13, 25, 0.82)",
-            border: "1px solid rgba(88, 196, 221, 0.25)",
-          }}
-        >
-          <span
-            style={{
-              width: 9,
-              height: 9,
-              borderRadius: "50%",
-              backgroundColor: B1B.cyan,
-              boxShadow: `0 0 8px ${B1B.cyan}`,
-            }}
-          />
-          <span
-            style={{
-              fontFamily: "var(--font-mono), monospace",
-              fontSize: 15,
-              color: B1B.white,
-              fontWeight: 600,
-            }}
-          >
-            {plan.repo.owner}/{plan.repo.name}
-          </span>
-        </div>
-
-        {/* Center 6-Act Chapter Progress Pills */}
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-            padding: "6px 10px",
-            borderRadius: 12,
-            backgroundColor: "rgba(8, 13, 25, 0.82)",
-            border: "1px solid rgba(51, 65, 85, 0.65)",
-          }}
-        >
-          {plan.acts.map((act, idx) => {
-            const isPast = idx < activeActIndex;
-            const isActive = idx === activeActIndex;
-            const pct = isPast
-              ? 100
-              : isActive
-              ? clamp01(actLocalFrame / Math.max(act.durationInFrames, 1)) * 100
-              : 0;
-
-            return (
-              <div
-                key={act.id}
-                style={{
-                  position: "relative",
-                  overflow: "hidden",
-                  padding: "6px 14px",
-                  borderRadius: 8,
-                  backgroundColor: isActive
-                    ? "rgba(88, 196, 221, 0.14)"
-                    : "rgba(15, 23, 42, 0.65)",
-                  border: isActive
-                    ? `1px solid rgba(88, 196, 221, 0.65)`
-                    : "1px solid transparent",
-                }}
-              >
-                <div
-                  style={{
-                    position: "absolute",
-                    left: 0,
-                    bottom: 0,
-                    height: 2.5,
-                    width: `${pct}%`,
-                    backgroundColor: isActive ? B1B.yellow : B1B.cyan,
-                  }}
-                />
-                <span
-                  style={{
-                    fontFamily: "var(--font-mono), monospace",
-                    fontSize: 13,
-                    fontWeight: isActive ? 700 : 500,
-                    color: isActive ? B1B.white : isPast ? B1B.cyan : "#64748B",
-                  }}
-                >
-                  {idx + 1}. {ACT_LABELS[act.type]}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Right Fireworks Nexus Telemetry Pill */}
-        <div
-          style={{
-            padding: "8px 14px",
-            borderRadius: 10,
-            backgroundColor: "rgba(8, 13, 25, 0.82)",
-            border: "1px solid rgba(240, 172, 95, 0.3)",
             fontFamily: "var(--font-mono), monospace",
             fontSize: 14,
-            color: B1B.gold,
+            color: B1B.cyan,
+            letterSpacing: "0.1em",
           }}
         >
-          ⚡ CodePlane · {plan.telemetry.overallTokPerSec} tok/s
-        </div>
+          {chapterNum} / {String(plan.acts.length).padStart(2, "0")}
+        </span>
+        <span
+          style={{
+            fontFamily: "var(--font-serif), Georgia, serif",
+            fontSize: 20,
+            color: "#E2E8F0",
+            fontStyle: "italic",
+          }}
+        >
+          {activeAct.title}
+        </span>
       </div>
 
-      {/* Act 6 Takeaways Strip (comfortably above 2-line bottom captions) */}
-      {activeAct.type === "recap" && plan.takeaways.length > 0 && (
+      {/* Final Chapter Takeaways Strip (Only when fallback React Recap is active) */}
+      {activeAct.type === "recap" && !activeAct.manimVideoUrl && plan.takeaways.length > 0 && (
         <div
           style={{
             position: "absolute",
             bottom: 184,
-            left: 96,
-            right: 96,
+            left: 104,
+            right: 104,
             display: "grid",
             gridTemplateColumns: `repeat(${Math.min(plan.takeaways.length, 3)}, 1fr)`,
-            gap: 20,
+            gap: 28,
           }}
         >
           {plan.takeaways.slice(0, 3).map((item, idx) => {
             const cardSpring = spring({
-              frame: Math.max(0, actLocalFrame - 10 - idx * 14),
+              frame: Math.max(0, actLocalFrame - 10 - idx * 16),
               fps,
-              config: { damping: 18, stiffness: 110 },
+              config: { damping: 18, stiffness: 105 },
             });
             return (
               <div
                 key={idx}
                 style={{
-                  padding: "14px 20px",
-                  borderRadius: 14,
-                  backgroundColor: "rgba(8, 13, 25, 0.94)",
-                  border: "1px solid rgba(88, 196, 221, 0.42)",
+                  padding: "18px 22px",
+                  borderRadius: 12,
+                  backgroundColor: "rgba(6, 9, 18, 0.88)",
+                  borderTop: `2px solid ${[B1B.cyan, B1B.gold, B1B.green][idx % 3]}`,
                   opacity: cardSpring,
                   transform: `translateY(${(1 - cardSpring) * 20}px)`,
                 }}
@@ -224,18 +155,19 @@ export const KineticCaptions: React.FC<KineticCaptionsProps> = ({
                   style={{
                     fontFamily: "var(--font-mono), monospace",
                     fontSize: 13,
-                    color: B1B.cyan,
+                    color: [B1B.cyan, B1B.gold, B1B.green][idx % 3],
                     marginBottom: 6,
                     fontWeight: 700,
+                    letterSpacing: "0.1em",
                   }}
                 >
-                  TAKEAWAY 0{idx + 1}
+                  0{idx + 1}
                 </div>
                 <div
                   style={{
-                    fontFamily: "var(--font-sans), system-ui, sans-serif",
-                    fontSize: 18,
-                    lineHeight: 1.4,
+                    fontFamily: "var(--font-serif), Georgia, serif",
+                    fontSize: 23,
+                    lineHeight: 1.38,
                     color: B1B.white,
                   }}
                 >
@@ -247,20 +179,18 @@ export const KineticCaptions: React.FC<KineticCaptionsProps> = ({
         </div>
       )}
 
-      {/* Bottom Broadcast Word-Synced Captions (clear of player scrub bar) */}
+      {/* Clean Editorial Broadcast Captions (Clear Above Player Bar) */}
       {showCaptions && activeCue && (
         <div
           style={{
             position: "absolute",
-            bottom: 64,
+            bottom: 58,
             left: "50%",
             transform: "translateX(-50%)",
             maxWidth: 1460,
-            padding: "14px 32px",
-            borderRadius: 14,
-            backgroundColor: "rgba(5, 8, 17, 0.90)",
-            border: "1px solid rgba(88, 196, 221, 0.28)",
-            boxShadow: "0 12px 40px rgba(0, 0, 0, 0.7)",
+            padding: "12px 28px",
+            borderRadius: 12,
+            backgroundColor: "rgba(4, 6, 13, 0.78)",
             textAlign: "center",
           }}
         >
@@ -268,9 +198,10 @@ export const KineticCaptions: React.FC<KineticCaptionsProps> = ({
             style={{
               fontFamily: "var(--font-sans), system-ui, sans-serif",
               fontSize: 28,
-              lineHeight: 1.38,
+              lineHeight: 1.4,
               fontWeight: 500,
               letterSpacing: "-0.01em",
+              textShadow: "0 2px 14px rgba(0, 0, 0, 0.9)",
             }}
           >
             {activeCueWords.map((word, idx) => {
@@ -288,9 +219,8 @@ export const KineticCaptions: React.FC<KineticCaptionsProps> = ({
                       ? B1B.white
                       : "rgba(226, 232, 240, 0.72)",
                     textShadow: isCurrent
-                      ? "0 0 18px rgba(255, 255, 0, 0.38)"
-                      : "none",
-                    transform: isCurrent ? "scale(1.04)" : "scale(1)",
+                      ? "0 0 18px rgba(255, 255, 0, 0.35)"
+                      : "0 2px 10px rgba(0, 0, 0, 0.85)",
                   }}
                 >
                   {word}

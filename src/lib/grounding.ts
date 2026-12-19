@@ -9,6 +9,7 @@ import {
   type Layer,
   type PreTokenizedLine,
   type RequestHop,
+  type UseCaseItem,
   type VerifiedCodeSpotlight,
 } from "./schema";
 
@@ -47,6 +48,7 @@ export interface GroundedArchitecture {
   edges: ArchEdge[];
   requestHops: RequestHop[];
   codeSpotlights: VerifiedCodeSpotlight[];
+  useCases: UseCaseItem[];
   firstPrinciples: FirstPrinciplesConcept;
   insight: InsightComparison;
   takeaways: string[];
@@ -399,6 +401,7 @@ export async function verifyAndGroundArchitecture(
     edges,
     requestHops,
     codeSpotlights,
+    useCases: raw.useCases,
     firstPrinciples: raw.firstPrinciples,
     insight: raw.insight,
     takeaways: raw.takeaways,

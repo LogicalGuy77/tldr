@@ -3,6 +3,7 @@ import {
   AbsoluteFill,
   Audio,
   Loop,
+  OffthreadVideo,
   Sequence,
   interpolate,
   useCurrentFrame,
@@ -10,11 +11,13 @@ import {
 } from "remotion";
 import type { ArchEdge, ArchNode, VideoPlan } from "@/lib/schema";
 import { CodeLensOverlay } from "./components/CodeLensOverlay";
+import { FilmGrain } from "./components/FilmGrain";
 import { FirstPrinciplesScene } from "./components/FirstPrinciplesScene";
 import { HookScene } from "./components/HookScene";
 import { KineticCaptions } from "./components/KineticCaptions";
 import { LivingArchitectureGraph } from "./components/LivingArchitectureGraph";
 import { NumberPlane } from "./components/NumberPlane";
+import { UseCasesScene } from "./components/UseCasesScene";
 import { clamp01, computeContinuousCamera, findActiveActAndBeat } from "./theme";
 
 export type CodePlaneCompositionProps = {
@@ -52,25 +55,36 @@ export const CodePlaneComposition: React.FC<CodePlaneCompositionProps> = ({
 
   // Smooth cross-fade opacities between narrative layers over the single continuous plane
   const hookAct = plan.acts.find((a) => a.type === "hook");
+  const useCasesAct = plan.acts.find((a) => a.type === "use_cases");
   const archAct = plan.acts.find((a) => a.type === "architecture");
   const codeAct = plan.acts.find((a) => a.type === "code_lens");
   const insightAct = plan.acts.find((a) => a.type === "insight");
 
+  const activeActHasManim = Boolean(act.manimVideoUrl);
+
   const hookOpacity = (() => {
-    if (!hookAct) return 0;
+    if (!hookAct || hookAct.manimVideoUrl) return 0;
     const end = hookAct.startFrame + hookAct.durationInFrames;
     if (frame < hookAct.startFrame || frame > end + 24) return 0;
-    const fadeIn = clamp01((frame - hookAct.startFrame) / 18);
-    const fadeOut = clamp01((end + 12 - frame) / 24);
+    const fadeIn = clamp01((frame - hookAct.startFrame) / 22);
+    const fadeOut = clamp01((end + 12 - frame) / 26);
+    return Math.min(fadeIn, fadeOut);
+  })();
+
+  const useCasesOpacity = (() => {
+    if (!useCasesAct || useCasesAct.manimVideoUrl || act.type !== "use_cases") return 0;
+    const fadeIn = clamp01(localFrame / 24);
+    const fadeOut = clamp01((useCasesAct.durationInFrames - localFrame) / 22);
     return Math.min(fadeIn, fadeOut);
   })();
 
   const graphOpacity = (() => {
     if (!archAct) return 1;
+    if (activeActHasManim) return 0;
     if (frame < archAct.startFrame - 12) return 0;
     const enter = clamp01((frame - (archAct.startFrame - 12)) / 26);
-    if (act.type === "code_lens") return enter * 0.42;
-    if (act.type === "insight") return enter * 0.28;
+    if (act.type === "code_lens") return enter * 0.22;
+    if (act.type === "insight" || act.type === "use_cases") return 0;
     return enter;
   })();
 
@@ -82,7 +96,7 @@ export const CodePlaneComposition: React.FC<CodePlaneCompositionProps> = ({
   })();
 
   const insightOpacity = (() => {
-    if (!insightAct || act.type !== "insight") return 0;
+    if (!insightAct || insightAct.manimVideoUrl || act.type !== "insight") return 0;
     const fadeIn = clamp01(localFrame / 22);
     const fadeOut = clamp01((insightAct.durationInFrames - localFrame) / 20);
     return Math.min(fadeIn, fadeOut);
@@ -156,6 +170,37 @@ export const CodePlaneComposition: React.FC<CodePlaneCompositionProps> = ({
       {/* 1. Infinite 3Blue1Brown Mathematical Coordinate Plane */}
       <NumberPlane camera={camera} showFourierRibbon={hookOpacity} />
 
+      {/* 1B. Bespoke Manim CE 3Blue1Brown Motion Clips (Rendered via Docker) */}
+      {plan.acts.map((a) =>
+        a.manimVideoUrl ? (
+          <Sequence
+            key={`manim-${a.id}`}
+            from={a.startFrame}
+            durationInFrames={a.durationInFrames}
+          >
+            <AbsoluteFill
+              style={{
+                backgroundColor: "#080D1A",
+                opacity: Math.min(
+                  clamp01((frame - a.startFrame) / 16),
+                  clamp01((a.startFrame + a.durationInFrames - frame) / 16)
+                ),
+              }}
+            >
+              <OffthreadVideo
+                src={resolveMedia(a.manimVideoUrl)}
+                muted
+                style={{
+                  width: "100%",
+                  height: "100%",
+                  objectFit: "cover",
+                }}
+              />
+            </AbsoluteFill>
+          </Sequence>
+        ) : null
+      )}
+
       {/* 2. Continuous Virtual-Camera Living Architecture & Request Trace World */}
       <LivingArchitectureGraph
         plan={plan}
@@ -167,22 +212,25 @@ export const CodePlaneComposition: React.FC<CodePlaneCompositionProps> = ({
         backgroundBlurPx={Math.max(codeOverlayOpacity, insightOpacity) * 4.5}
       />
 
-      {/* 3. Act 1 Intuition Hook Title Lockup */}
+      {/* 3. Chapter 1: Why This Repo Exists (Hook) */}
       <HookScene
         plan={plan}
         opacity={hookOpacity}
         actLocalFrame={hookAct ? Math.max(0, frame - hookAct.startFrame) : 0}
       />
 
-      {/* 4. Act 4 Code Lens Zoom-In (Pre-Tokenized Shiki + Yellow Beam + Curved Callout) */}
-      <CodeLensOverlay
-        plan={plan}
-        activeBeat={beat}
-        actLocalFrame={localFrame}
-        opacity={codeOverlayOpacity}
-      />
+      {/* 4. Chapter 2: Real-World Use Cases */}
+      {useCasesAct && (
+        <UseCasesScene
+          plan={plan}
+          act={useCasesAct}
+          activeBeat={beat}
+          actLocalFrame={localFrame}
+          opacity={useCasesOpacity}
+        />
+      )}
 
-      {/* 5. First-Principles CS Fundamentals Animated Blackboard (Act 2!) */}
+      {/* 5. Chapter 3: CS Fundamentals From First Principles */}
       {insightAct && (
         <FirstPrinciplesScene
           plan={plan}
@@ -192,7 +240,15 @@ export const CodePlaneComposition: React.FC<CodePlaneCompositionProps> = ({
         />
       )}
 
-      {/* 6. Broadcast Word-Synced Captions, 6-Act Chapter HUD & Act 6 Takeaways */}
+      {/* 6. Chapter 6: Guided Code Walkthrough (+ Docked 20% Minimap & RoughJS Chalk) */}
+      <CodeLensOverlay
+        plan={plan}
+        activeBeat={beat}
+        actLocalFrame={localFrame}
+        opacity={codeOverlayOpacity}
+      />
+
+      {/* 7. Chrome-Free Editorial Captions, Top 2px Hairline & Takeaways */}
       <KineticCaptions
         plan={plan}
         activeAct={act}
@@ -200,6 +256,9 @@ export const CodePlaneComposition: React.FC<CodePlaneCompositionProps> = ({
         actLocalFrame={localFrame}
         showCaptions={showCaptions}
       />
+
+      {/* 8. Subtle Editorial Film Grain Overlay */}
+      <FilmGrain />
 
       {/* 7. Audio Mix: Ducked Ambient Synth Pad (24s seamless loop) */}
       {enableAmbient && plan.audio?.ambientBedUrl && (

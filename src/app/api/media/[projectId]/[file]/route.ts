@@ -23,12 +23,19 @@ export async function GET(
     return new Response("Invalid file name", { status: 400 });
   }
 
-  const filePath = path.join(getProjectDir(projectId), "audio", safeFile);
+  const projectDir = getProjectDir(projectId);
+  const subDir = safeFile.toLowerCase().endsWith(".mp4") ? "video" : "audio";
+  const primaryPath = path.join(projectDir, subDir, safeFile);
+  const fallbackPath = path.join(projectDir, subDir === "video" ? "audio" : "video", safeFile);
   let data: Buffer;
   try {
-    data = await fs.readFile(filePath);
+    data = await fs.readFile(primaryPath);
   } catch {
-    return new Response("Media not found", { status: 404 });
+    try {
+      data = await fs.readFile(fallbackPath);
+    } catch {
+      return new Response("Media not found", { status: 404 });
+    }
   }
 
   const totalSize = data.length;

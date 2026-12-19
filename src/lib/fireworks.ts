@@ -5,6 +5,7 @@ import { synthesizeAndSyncPlanAudio } from "./audio-sync";
 import { fetchRepository, type FetchedRepo } from "./github";
 import { verifyAndGroundArchitecture, type GroundedArchitecture } from "./grounding";
 import { computeArchitectureLayout } from "./layout";
+import { synthesizeManimClipsForPlan } from "./manim";
 import {
   ArchitectPassSchema,
   DirectorPassSchema,
@@ -281,6 +282,16 @@ JSON Structure:
       "callout": "Plain-English teacher explanation (10-18 words) of WHAT these lines do and WHY"
     }
   ],
+  "useCases": [
+    {
+      "id": "uc_1",
+      "title": "Short 2-4 word use case name (e.g. 'Production Chatbots')",
+      "audience": "Who uses this (e.g. 'AI Product Teams')",
+      "scenario": "One crisp plain-English sentence describing a concrete real-world deployment",
+      "impactMetric": "Short impact badge (e.g. '10x Higher Throughput' or 'Zero Boilerplate')",
+      "iconKind": "chat" | "batch" | "agent" | "api" | "realtime" | "data"
+    }
+  ],
   "firstPrinciples": {
     "csFundamental": "Core Computer Science fundamental this repo builds on (e.g. 'OS Virtual Memory & Paging', 'Observer Pattern & Lexical Closures', 'Non-Blocking Event Loop & Type Reflection')",
     "archetype": "Pick the BEST matching CS visual animation: 'memory_paging' (for memory/KV-cache/databases/allocators), 'tree_broadcast' (for UI state/pub-sub/event trees), 'pipeline_collapse' (for web frameworks/compilers/middleware), or 'queue_throughput' (for async schedulers/workers/servers)",
@@ -333,19 +344,30 @@ function buildPass2Prompts(
 
   const wordBudget =
     mode === "fast_60s"
-      ? "TOTAL script length: 215–260 words (~85–105 seconds spoken). Keep every sentence crystal clear, warm, and easy to follow on the first listen (18–30 words per beat)."
+      ? "TOTAL script length: 220–270 words (~90–110 seconds spoken). Keep every sentence crystal clear, warm, and easy to follow on the first listen."
       : mode === "full_cinema"
-      ? "TOTAL script length: 360–450 words (~2.3–3.0 minutes spoken). Teach patiently from first principles so a newcomer finishes truly understanding both the CS concept and the real codebase."
-      : `TOTAL script length: 640–760 words (~4.5 to 5.5 MINUTES spoken — a true unhurried 3Blue1Brown mini-lecture!).
-Hit these per-act targets so NO section feels rushed:
-- act_1 (hook, 2–3 beats): 80–100 words (~35s). Paint a vivid everyday analogy and explain WHY this problem hurts at scale.
-- act_2 (insight / CS Basics, 3–4 beats): 135–165 words (~60s). Teach the Computer Science fundamental patiently from first principles—walk through WHY the naive model fails, then build the breakthrough idea step by step before naming any files.
-- act_3 (architecture, 3–4 beats): 120–145 words (~55s). Introduce each module calmly, linking it back to the CS concept you just taught and explaining how the pieces talk to each other.
-- act_4 (request_flow, 5–6 beats): 145–175 words (~70s). Walk slowly through one real user prompt step-by-step (25–32 words per hop) so the viewer can watch every packet and transformation comfortably.
-- act_5 (code_lens, 3 beats): 120–150 words (~60s — ~40–50 words per code spotlight!). Give the viewer time to read the real lines, explain what each line accomplishes in plain English, and highlight the clever trick.
-- act_6 (recap, 2 beats): 55–75 words (~28s). Zoom out and tie everything back to the timeless CS principles.`;
+      ? "TOTAL script length: 380–470 words (~2.5–3.2 minutes spoken). Teach patiently from first principles across all 7 chapters."
+      : mode === "deep_5m"
+      ? `TOTAL script length: 650–780 words (~4.5 to 5.5 MINUTES spoken — an unhurried 3Blue1Brown mini-lecture across all 7 chapters!).
+Hit these per-chapter targets:
+- act_1 (hook / Why This Repo Exists, 2 beats): 85–105 words
+- act_2 (use_cases / Real-World Use Cases, 3 beats — one per use case!): 95–120 words
+- act_3 (insight / CS Fundamentals, 3 beats): 125–155 words
+- act_4 (architecture / Mapping to Real Modules, 3 beats): 110–135 words
+- act_5 (request_flow / Live Request Journey, 5–6 beats): 125–150 words
+- act_6 (code_lens / Guided Code Walkthrough, 3 beats): 110–135 words
+- act_7 (recap / Timeless Mental Model, 1–2 beats): 55–75 words`
+      : `TOTAL script length: 1,150–1,350 words (~8.5 to 10.5 MINUTES spoken — a calm, rich, full-length 3Blue1Brown masterclass where ZERO concepts are rushed!).
+Hit these generous per-chapter targets so every single concept breathes naturally:
+- act_1 (hook / Why This Repo Exists, 3 beats): 140–170 words (~1.2 min). Paint the vivid real-world problem BEFORE this repo existed so the viewer genuinely feels why it had to be built.
+- act_2 (use_cases / Real-World Use Cases, 3 beats — one beat per use case, highlightIndex 0, 1, 2): 150–185 words (~1.3 min). Walk through all 3 real-world use cases with concrete examples.
+- act_3 (insight / CS Fundamentals From First Principles, 4 beats): 220–260 words (~1.8 min). Teach the foundational Computer Science principle patiently from scratch (naive bottleneck first, then the CS breakthrough) BEFORE mentioning a single source file.
+- act_4 (architecture / Mapping Theory to Real Modules, 4 beats): 185–220 words (~1.5 min). Connect each CS concept onto the real repository modules and edges cleanly.
+- act_5 (request_flow / Watching One Real Request End-to-End, 5–6 beats): 215–255 words (~1.8 min). Trace one concrete human example step by step (~40 words per hop) so the viewer watches every transformation calmly.
+- act_6 (code_lens / Guided Code Walkthrough, 3 beats): 190–230 words (~1.7 min — ~65–75 words per code file!). Explain what the highlighted lines actually do in plain English so a newcomer can read along comfortably.
+- act_7 (recap / The Timeless Mental Model, 2 beats): 85–110 words (~0.8 min). Zoom out and leave the viewer with the big CS mental model forever.`;
 
-  const system = `You are a 3Blue1Brown Teacher & Visual Director turning a verified software architecture into a 6-Act FIRST-PRINCIPLES Teaching Storyboard JSON.
+  const system = `You are a 3Blue1Brown Teacher & Visual Director turning a verified software architecture into a 7-Chapter FIRST-PRINCIPLES Masterclass Storyboard JSON.
 
 Voice & Style:
 ${toneGuide[tone]}
@@ -358,7 +380,7 @@ You MUST output ONLY valid JSON matching:
   "acts": [
     {
       "id": "act_1",
-      "type": "hook" | "insight" | "architecture" | "request_flow" | "code_lens" | "recap",
+      "type": "hook" | "use_cases" | "insight" | "architecture" | "request_flow" | "code_lens" | "recap",
       "title": "Short Plain-English Chapter Title",
       "beats": [
         {
@@ -376,32 +398,32 @@ You MUST output ONLY valid JSON matching:
   ]
 }
 
-Exact 6 Acts (IN THIS EXACT FIRST-PRINCIPLES TEACHING ORDER!):
-1. act_1 (type="hook", 2 beats — THE REAL-WORLD PROBLEM):
-   - Beat 1: Introduce the everyday human problem simply without ANY jargon or file names.
-   - Beat 2: Pose the core curiosity question ("How can we solve this cleanly?").
+Exact 7 Chapters (IN THIS EXACT FIRST-PRINCIPLES TEACHING ORDER!):
+1. act_1 (type="hook", 2–3 beats — WHY DOES THIS REPO EXIST?):
+   - Introduce the real-world pain & purpose of the repo simply with ZERO jargon or filenames, ending on the core curiosity question.
    action: { "kind": "hook_intro", "question": "...", "patternTag": "..." }
    cameraTarget: { "mode": "overview", "zoom": 1.0 }
-2. act_2 (type="insight", 2 beats — CS FUNDAMENTALS FROM FIRST PRINCIPLES):
-   - Beat 1: Explain WHY the naive approach fails using the Computer Science fundamental analogy (e.g. contiguous memory waste, cascading tree re-renders, blocking queues).
-   - Beat 2: Reveal the CS breakthrough from first principles (e.g. OS Virtual Memory Paging, direct Observer subscriptions, single-pass reflection). Still NO file names yet—teach the pure idea first!
+2. act_2 (type="use_cases", 3 beats — REAL-WORLD USE CASES):
+   - Walk through the 3 grounded useCases one by one (Beat 1 uses highlightIndex: 0, Beat 2 uses highlightIndex: 1, Beat 3 uses highlightIndex: 2).
+   action: { "kind": "show_use_cases", "highlightIndex": 0 | 1 | 2 }
+   cameraTarget: { "mode": "insight", "zoom": 1.0 }
+3. act_3 (type="insight", 3–4 beats — CS FUNDAMENTALS FROM FIRST PRINCIPLES):
+   - First half of beats explain WHY the naive CS approach breaks down; second half reveal the CS fundamental breakthrough. Still ZERO filenames!
    action: { "kind": "show_insight", "leftTitle": "...", "leftPoints": [...], "rightTitle": "...", "rightPoints": [...] }
    cameraTarget: { "mode": "insight", "zoom": 1.0 }
-3. act_3 (type="architecture", 3 beats — MAPPING THE CS IDEA TO REAL CODE):
-   - Now connect the CS idea you just taught directly onto the repo's real modules!
-   - Reveal all nodes progressively across Beats 1–2 using { "kind": "reveal_nodes", "nodeIds": [...] }
-   - Draw all connecting edges in Beat 3 using { "kind": "draw_edges", "edgeIds": [...] }
+4. act_4 (type="architecture", 3–4 beats — MAPPING THE CS IDEA TO REAL MODULES):
+   - Connect the CS concept onto the real repository modules! Reveal all nodes progressively across Beats 1–(N-1) using { "kind": "reveal_nodes", "nodeIds": [...] }, and draw all connecting edges in the final beat using { "kind": "draw_edges", "edgeIds": [...] }.
    cameraTarget: { "mode": "overview", "zoom": 1.0 }
-4. act_4 (type="request_flow", one beat per verified requestHop — 4 to 5 beats — WATCHING ONE REAL REQUEST):
-   - Walk a newcomer through one concrete example step-by-step in plain English!
+5. act_5 (type="request_flow", one beat per verified requestHop — 4 to 6 beats — WATCHING ONE REAL REQUEST):
+   - Walk a newcomer through one concrete user prompt step-by-step in plain English!
    action: { "kind": "send_packet", "hopId": "exact hop id", "edgeId": "exact edge id", "payloadLabel": "...", "payloadBefore": "simple readable input", "payloadAfter": "simple readable output" }
-   cameraTarget: { "mode": "edge", "targetId": "exact edge id", "zoom": 1.08 }
-5. act_5 (type="code_lens", one beat per verified codeSpotlight — 2 to 3 beats — ANIMATED CODE WALKTHROUGH):
-   - Zoom into the real source code and teach what the highlighted lines actually do in plain English ("Look at these three lines right here...").
+   cameraTarget: { "mode": "edge", "targetId": "exact edge id", "zoom": 1.07 }
+6. act_6 (type="code_lens", one beat per verified codeSpotlight — 2 to 3 beats — GUIDED CODE WALKTHROUGH):
+   - Zoom into the real source code and teach what the highlighted lines actually do in plain English ("Look at these lines right here...").
    action: { "kind": "spotlight_code", "spotlightId": "exact spotlight id", "highlightStart": exactStartNum, "highlightEnd": exactEndNum, "callout": "simple teacher insight" }
    cameraTarget: { "mode": "code", "targetId": "exact spotlight id", "zoom": 1.48 }
-6. act_6 (type="recap", 1 beat — THE TIMELESS MENTAL MODEL):
-   - Tie the codebase back to the Computer Science fundamental so the viewer remembers the big idea forever (28–42 words).
+7. act_7 (type="recap", 1–2 beats — THE TIMELESS MENTAL MODEL):
+   - Tie the codebase back to the Computer Science fundamental so the viewer remembers the big idea forever.
    action: { "kind": "recap_pulse", "takeaways": [...] }
    cameraTarget: { "mode": "overview", "zoom": 1.0 }
 
@@ -443,6 +465,7 @@ CRITICAL RULES:
         .map((l) => `${l.lineNumber}: ${l.tokens.map((t) => t.content).join("")}`)
         .join("\n"),
     })),
+    useCases: grounded.useCases,
     firstPrinciples: grounded.firstPrinciples,
     insight: grounded.insight,
     takeaways: grounded.takeaways,
@@ -838,6 +861,7 @@ export async function generateVideoPlan(options: GeneratePlanOptions): Promise<V
     },
     requestHops: grounded.requestHops,
     codeSpotlights: grounded.codeSpotlights,
+    useCases: grounded.useCases,
     firstPrinciples: grounded.firstPrinciples,
     insight: grounded.insight,
     takeaways: grounded.takeaways,
@@ -870,6 +894,36 @@ export async function generateVideoPlan(options: GeneratePlanOptions): Promise<V
       label: `Audio synced (${audioResult.totalAudioSec}s narration via ${audioResult.voiceName})`,
       detail: `${audioResult.provider} · ${audioResult.alignmentMethod} · ${finalPlan.captions.length} synced captions`,
       elapsedMs: audioResult.synthesisMs,
+    });
+  }
+
+  // Stage 4: Bespoke Manim CE Motion Animation Synthesis (Docker)
+  const manimStarted = Date.now();
+  emit({
+    stage: "layout_assembly",
+    label: "Rendering bespoke Manim CE 3Blue1Brown animations in Docker",
+    detail: "Choreographing beat-locked vector morphing scenes for Hook, Use Cases, CS Principles & Recap",
+  });
+  finalPlan = await synthesizeManimClipsForPlan(finalPlan, (msg) => {
+    emit({
+      stage: "layout_assembly",
+      label: msg,
+    });
+  });
+  finalPlan = {
+    ...finalPlan,
+    telemetry: {
+      ...finalPlan.telemetry,
+      totalMs: Date.now() - pipelineStartedAt,
+    },
+  };
+  await saveProjectPlan(finalPlan);
+  const manimCount = finalPlan.acts.filter((a) => Boolean(a.manimVideoUrl)).length;
+  if (manimCount > 0) {
+    emit({
+      stage: "layout_assembly",
+      label: `Rendered ${manimCount} bespoke Manim CE motion chapters`,
+      elapsedMs: Date.now() - manimStarted,
     });
   }
 

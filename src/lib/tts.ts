@@ -210,8 +210,8 @@ async function synthesizeEdgeOnce(
   voiceName: string
 ): Promise<SynthesisResult> {
   const tts = new MsEdgeTTS({
-    connectionTimeoutMs: 8000,
-    synthesisTimeoutMs: 25000,
+    connectionTimeoutMs: 10000,
+    synthesisTimeoutMs: 50000,
   });
 
   try {

@@ -3,6 +3,7 @@ import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } fr
 import type { Act, FirstPrinciplesConcept, VideoPlan } from "@/lib/schema";
 import { B1B, clamp01, easeOutCubic } from "../theme";
 import { InsightScene } from "./InsightScene";
+import { RoughAnnotation } from "./RoughAnnotation";
 
 interface FirstPrinciplesSceneProps {
   plan: VideoPlan;
@@ -468,12 +469,23 @@ export const FirstPrinciplesScene: React.FC<FirstPrinciplesSceneProps> = ({
           <div
             style={{
               fontFamily: "var(--font-serif), Georgia, serif",
-              fontSize: 52,
+              fontSize: 56,
               color: B1B.white,
-              fontWeight: 600,
+              fontWeight: 500,
+              display: "inline-block",
             }}
           >
             {fp.csFundamental}
+            <RoughAnnotation
+              kind="underline"
+              width={Math.min(Math.max(fp.csFundamental.length * 24, 320), 680)}
+              height={18}
+              color={B1B.cyan}
+              progress={easeOutCubic(clamp01((actLocalFrame - 10) / 36))}
+              seed={55}
+              strokeWidth={2.8}
+              style={{ display: "block", margin: "2px auto 0 auto" }}
+            />
           </div>
         </div>
 

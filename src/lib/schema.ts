@@ -11,7 +11,12 @@ export const NarratorToneSchema = z.enum([
 ]);
 export type NarratorTone = z.infer<typeof NarratorToneSchema>;
 
-export const VideoModeSchema = z.enum(["fast_60s", "full_cinema", "deep_5m"]);
+export const VideoModeSchema = z.enum([
+  "fast_60s",
+  "full_cinema",
+  "deep_5m",
+  "masterclass_10m",
+]);
 export type VideoMode = z.infer<typeof VideoModeSchema>;
 
 export const ModelRoutingModeSchema = z.enum(["nexus_auto", "ultrafast_dual"]);
@@ -155,6 +160,16 @@ export const FirstPrinciplesConceptSchema = z.object({
 });
 export type FirstPrinciplesConcept = z.infer<typeof FirstPrinciplesConceptSchema>;
 
+export const UseCaseItemSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  audience: z.string(),
+  scenario: z.string(),
+  impactMetric: z.string(),
+  iconKind: z.enum(["chat", "batch", "agent", "api", "realtime", "data"]).default("api"),
+});
+export type UseCaseItem = z.infer<typeof UseCaseItemSchema>;
+
 export const InsightComparisonSchema = z.object({
   title: z.string(),
   subtitle: z.string(),
@@ -177,6 +192,10 @@ export const BeatActionSchema = z.discriminatedUnion("kind", [
     kind: z.literal("hook_intro"),
     question: z.string(),
     patternTag: z.string(),
+  }),
+  z.object({
+    kind: z.literal("show_use_cases"),
+    highlightIndex: z.number().int().min(0).max(3).default(0),
   }),
   z.object({
     kind: z.literal("reveal_nodes"),
@@ -227,6 +246,7 @@ export type Beat = z.infer<typeof BeatSchema>;
 
 export const ActTypeSchema = z.enum([
   "hook",
+  "use_cases",
   "architecture",
   "request_flow",
   "code_lens",
@@ -242,6 +262,7 @@ export const ActSchema = z.object({
   audioUrl: z.string().optional(),
   audioDurationSec: z.number().optional(),
   wordTimings: z.array(WordTimingSchema).optional(),
+  manimVideoUrl: z.string().optional(),
   startFrame: z.number().int().nonnegative(),
   durationInFrames: z.number().int().positive(),
   beats: z.array(BeatSchema).min(1),
@@ -315,6 +336,7 @@ export const VideoPlanSchema = z.object({
   }),
   requestHops: z.array(RequestHopSchema).min(1),
   codeSpotlights: z.array(VerifiedCodeSpotlightSchema).min(1),
+  useCases: z.array(UseCaseItemSchema).optional(),
   firstPrinciples: FirstPrinciplesConceptSchema.optional(),
   insight: InsightComparisonSchema,
   takeaways: z.array(z.string()).min(1),
@@ -361,6 +383,7 @@ export const ArchitectPassSchema = z.object({
     .min(3)
     .max(7),
   codeSpotlights: z.array(RawCodeSpotlightSchema).min(2).max(3),
+  useCases: z.array(UseCaseItemSchema).min(3).max(3),
   firstPrinciples: FirstPrinciplesConceptSchema,
   insight: InsightComparisonSchema,
   takeaways: z.array(z.string()).min(3).max(4),
@@ -382,6 +405,6 @@ export const DirectorActInputSchema = z.object({
 });
 
 export const DirectorPassSchema = z.object({
-  acts: z.array(DirectorActInputSchema).length(6),
+  acts: z.array(DirectorActInputSchema).min(6).max(7),
 });
 export type DirectorPass = z.infer<typeof DirectorPassSchema>;
