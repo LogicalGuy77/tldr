@@ -1,7 +1,26 @@
 import type { Metadata } from "next";
-import { EB_Garamond, Inter, JetBrains_Mono } from "next/font/google";
+import {
+  Bricolage_Grotesque,
+  EB_Garamond,
+  Inter,
+  JetBrains_Mono,
+  Space_Mono,
+} from "next/font/google";
 import "./globals.css";
 
+// Site fonts.
+const display = Bricolage_Grotesque({
+  subsets: ["latin"],
+  variable: "--font-display",
+});
+
+const space = Space_Mono({
+  subsets: ["latin"],
+  variable: "--font-space",
+  weight: ["400", "700"],
+});
+
+// Fonts used inside the video scenes (src/remotion).
 const serif = EB_Garamond({
   subsets: ["latin"],
   variable: "--font-serif",
@@ -32,9 +51,9 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${serif.variable} ${sans.variable} ${mono.variable} dark`}
+      className={`${display.variable} ${space.variable} ${serif.variable} ${sans.variable} ${mono.variable}`}
     >
-      <body className="min-h-screen bg-[#050811] text-slate-100 font-sans antialiased selection:bg-[#58C4DD]/30 selection:text-white">
+      <body className="min-h-screen font-display text-ink antialiased selection:bg-sun selection:text-ink">
         {children}
       </body>
     </html>

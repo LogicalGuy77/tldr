@@ -18,9 +18,10 @@ import {
   SlidersHorizontal,
   Sparkles,
   Volume2,
-  Zap,
 } from "lucide-react";
 import { CinemaPlayer } from "@/components/CinemaPlayer";
+import { Select } from "@/components/Select";
+import { TldrLogo } from "@/components/TldrLogo";
 import type {
   ModelRoutingMode,
   NarratorTone,
@@ -62,8 +63,11 @@ const SAMPLE_REPOS = [
 
 type InspectorTab = "storyboard" | "code" | "graph";
 
+// Blueprint fills, one per architecture layer.
+const LAYER_FILLS = ["#ffe14d", "#ffb3db", "#ffc48a", "#c9e0a5"];
+
 export default function HomePage() {
-  const [repoUrl, setRepoUrl] = useState(SAMPLE_REPOS[0]);
+  const [repoUrl, setRepoUrl] = useState("");
   const [mode, setMode] = useState<VideoMode>("masterclass_10m");
   const [tone, setTone] = useState<NarratorTone>("3b1b_intuitive");
   const [routingMode, setRoutingMode] =
@@ -181,41 +185,18 @@ export default function HomePage() {
 
   return (
     <div className="min-h-screen">
-      {/* Top SaaS Studio Navigation Bar */}
-      <nav className="sticky top-0 z-30 border-b border-slate-800/80 bg-[#050811]/85 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3.5">
-          <div className="flex items-center gap-3">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#58C4DD]/50 bg-[#58C4DD]/15 font-mono text-sm font-bold text-[#58C4DD]">
-              t;
-            </div>
-            <span className="font-serif text-2xl font-semibold tracking-tight text-white">
-              tldr<span className="text-[#58C4DD]">;</span>
-            </span>
-            <span className="hidden rounded-full border border-[#F0AC5F]/35 bg-[#F0AC5F]/10 px-2.5 py-0.5 font-mono text-[11px] text-[#F0AC5F] sm:inline-flex">
-              Visual Explainers for GitHub
-            </span>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#58C4DD]/30 bg-[#58C4DD]/10 px-3 py-1 font-mono text-[11px] text-[#58C4DD]">
-              <Zap className="h-3 w-3" />
-              Fireworks Nexus · Open Models
-            </span>
-          </div>
-        </div>
+      <nav className="mx-auto flex max-w-6xl items-center px-5 pt-6 sm:px-6">
+        <TldrLogo />
       </nav>
 
-      <main className="mx-auto max-w-6xl px-6 py-8">
+      <main className="mx-auto max-w-6xl px-5 pb-20 pt-12 sm:px-6 sm:pt-16">
         {/* Hero + Glass URL Composer */}
-        <section className="mb-8 text-center">
-          <h1 className="mx-auto max-w-3xl font-serif text-4xl font-semibold tracking-tight text-white sm:text-5xl">
+        <section className="mb-12">
+          <h1 className="max-w-4xl text-[2.6rem] font-extrabold leading-[0.95] tracking-[-0.035em] text-ink sm:text-7xl">
             Turn any GitHub repo into an{" "}
-            <span className="bg-gradient-to-r from-[#58C4DD] via-[#FFFF00] to-[#83C167] bg-clip-text text-transparent">
-              animated visual
-            </span>{" "}
-            explainer.
+            <span className="marker">animated visual</span> explainer.
           </h1>
-          <p className="mx-auto mt-3 max-w-2xl text-sm text-slate-300 sm:text-base">
+          <p className="mt-7 max-w-2xl text-lg text-soft">
             Paste a public GitHub URL to animate its living architecture diagram,
             trace a real request through the code, spotlight verified functions,
             and export a narrated 60fps video in seconds.
@@ -223,23 +204,23 @@ export default function HomePage() {
 
           <form
             onSubmit={handleGenerate}
-            className="mx-auto mt-6 max-w-4xl rounded-2xl border border-slate-800/90 bg-[#0b1120]/90 p-5 text-left shadow-2xl backdrop-blur"
+            className="mt-10 border-2 border-ink bg-card p-5 shadow-hard-pink sm:p-6"
           >
             <div className="flex flex-col gap-3 md:flex-row">
               <div className="relative flex-1">
-                <GitBranch className="pointer-events-none absolute left-3.5 top-3.5 h-5 w-5 text-slate-400" />
+                <GitBranch className="pointer-events-none absolute left-3.5 top-3.5 h-5 w-5 text-soft" />
                 <input
                   type="text"
                   value={repoUrl}
                   onChange={(e) => setRepoUrl(e.target.value)}
                   placeholder="https://github.com/owner/repo"
-                  className="w-full rounded-xl border border-slate-700 bg-[#050811] py-3 pl-11 pr-4 font-mono text-sm text-white placeholder-slate-500 focus:border-[#58C4DD] focus:outline-none"
+                  className="w-full border border-ink bg-paper py-3 pl-11 pr-4 font-space text-sm text-ink placeholder-soft focus:border-berry focus:outline-none"
                 />
               </div>
               <button
                 type="submit"
-                disabled={isRunning}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#58C4DD] px-6 py-3 text-sm font-semibold text-[#050811] transition hover:bg-[#7ad2e6] disabled:opacity-50"
+                disabled={isRunning || !repoUrl.trim()}
+                className="inline-flex items-center justify-center gap-2 border-2 border-ink bg-sun px-6 py-3 text-base font-extrabold text-ink shadow-hard transition enabled:hover:-translate-x-0.5 enabled:hover:-translate-y-0.5 enabled:hover:bg-pink disabled:cursor-not-allowed disabled:bg-sun/40 disabled:text-soft"
               >
                 {isRunning ? (
                   <>
@@ -256,7 +237,7 @@ export default function HomePage() {
             </div>
 
             {/* Quick-pick sample repos + Studio Settings toggle */}
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-soft">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span>Try:</span>
                 {SAMPLE_REPOS.map((url) => (
@@ -264,7 +245,7 @@ export default function HomePage() {
                     key={url}
                     type="button"
                     onClick={() => setRepoUrl(url)}
-                    className="rounded-md border border-slate-800 bg-slate-900/80 px-2.5 py-1 font-mono text-[11px] text-slate-300 transition hover:border-[#58C4DD]/50 hover:text-[#58C4DD]"
+                    className="border border-ink bg-paper px-2.5 py-1 font-space text-[11px] text-ink transition hover:bg-sun"
                   >
                     {url.replace("https://github.com/", "")}
                   </button>
@@ -274,9 +255,9 @@ export default function HomePage() {
               <button
                 type="button"
                 onClick={() => setShowSettings((v) => !v)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-[#050811] px-2.5 py-1 font-mono text-[11px] text-slate-300 hover:border-slate-600 hover:text-white"
+                className="inline-flex items-center gap-1.5 border border-ink bg-paper px-2.5 py-1 font-space text-[11px] text-ink hover:bg-sun hover:text-ink"
               >
-                <SlidersHorizontal className="h-3 w-3 text-[#58C4DD]" />
+                <SlidersHorizontal className="h-3 w-3 text-berry" />
                 Studio Settings
                 {showSettings ? (
                   <ChevronUp className="h-3 w-3" />
@@ -288,72 +269,58 @@ export default function HomePage() {
 
             {/* Collapsible Studio Settings */}
             {showSettings && (
-              <div className="mt-4 grid grid-cols-1 gap-3 border-t border-slate-800/80 pt-4 sm:grid-cols-5">
-                <label className="flex flex-col gap-1 text-xs text-slate-400">
-                  Fireworks Routing
-                  <select
-                    value={routingMode}
-                    onChange={(e) =>
-                      setRoutingMode(e.target.value as ModelRoutingMode)
-                    }
-                    className="rounded-lg border border-slate-700 bg-[#050811] px-2.5 py-2 text-xs text-white"
-                  >
-                    <option value="ultrafast_dual">
-                      Ultra-Fast Dual (Kimi Pro + DeepSeek)
-                    </option>
-                    <option value="nexus_auto">Nexus Auto (Open Only)</option>
-                  </select>
-                </label>
+              <div className="mt-4 grid grid-cols-1 gap-3 border-t border-ink pt-4 sm:grid-cols-5">
+                <Select
+                  label="Fireworks Routing"
+                  value={routingMode}
+                  onChange={setRoutingMode}
+                  options={[
+                    { value: "ultrafast_dual", label: "Ultra-Fast Dual (Kimi Pro + DeepSeek)" },
+                    { value: "nexus_auto", label: "Nexus Auto (Open Only)" },
+                  ]}
+                />
 
-                <label className="flex flex-col gap-1 text-xs text-slate-400">
-                  Video Length
-                  <select
-                    value={mode}
-                    onChange={(e) => setMode(e.target.value as VideoMode)}
-                    className="rounded-lg border border-slate-700 bg-[#050811] px-2.5 py-2 text-xs text-white"
-                  >
-                    <option value="masterclass_10m">~10m Full Masterclass (7 Chapters)</option>
-                    <option value="deep_5m">~5m Deep Lecture (7 Chapters)</option>
-                    <option value="full_cinema">~3m Standard Explainer</option>
-                    <option value="fast_60s">~90s Quick Overview</option>
-                  </select>
-                </label>
+                <Select
+                  label="Video Length"
+                  value={mode}
+                  onChange={setMode}
+                  options={[
+                    { value: "masterclass_10m", label: "~10m Full Masterclass (7 Chapters)" },
+                    { value: "deep_5m", label: "~5m Deep Lecture (7 Chapters)" },
+                    { value: "full_cinema", label: "~3m Standard Explainer" },
+                    { value: "fast_60s", label: "~90s Quick Overview" },
+                  ]}
+                />
 
-                <label className="flex flex-col gap-1 text-xs text-slate-400">
-                  Narrator Style
-                  <select
-                    value={tone}
-                    onChange={(e) => setTone(e.target.value as NarratorTone)}
-                    className="rounded-lg border border-slate-700 bg-[#050811] px-2.5 py-2 text-xs text-white"
-                  >
-                    <option value="3b1b_intuitive">Intuitive Teacher (First Principles)</option>
-                    <option value="staff_engineer">Staff Engineer Deep Dive</option>
-                    <option value="executive_pitch">Executive Technical Pitch</option>
-                  </select>
-                </label>
+                <Select
+                  label="Narrator Style"
+                  value={tone}
+                  onChange={setTone}
+                  options={[
+                    { value: "3b1b_intuitive", label: "Intuitive Teacher (First Principles)" },
+                    { value: "staff_engineer", label: "Staff Engineer Deep Dive" },
+                    { value: "executive_pitch", label: "Executive Technical Pitch" },
+                  ]}
+                />
 
-                <label className="flex flex-col gap-1 text-xs text-slate-400">
-                  Voice Engine (TTS)
-                  <select
-                    value={ttsProvider}
-                    onChange={(e) =>
-                      setTtsProvider(e.target.value as TtsProviderChoice)
-                    }
-                    className="rounded-lg border border-slate-700 bg-[#050811] px-2.5 py-2 text-xs text-white"
-                  >
-                    <option value="auto">Auto Cascade (Studio → Free)</option>
-                    <option value="edge_tts">Edge Neural ($0 Unlimited)</option>
-                    <option value="deepgram">Deepgram Aura-2</option>
-                    <option value="elevenlabs">ElevenLabs Studio</option>
-                  </select>
-                </label>
+                <Select
+                  label="Voice Engine (TTS)"
+                  value={ttsProvider}
+                  onChange={setTtsProvider}
+                  options={[
+                    { value: "auto", label: "Auto Cascade (Studio → Free)" },
+                    { value: "edge_tts", label: "Edge Neural ($0 Unlimited)" },
+                    { value: "deepgram", label: "Deepgram Aura-2" },
+                    { value: "elevenlabs", label: "ElevenLabs Studio" },
+                  ]}
+                />
 
-                <label className="flex items-center gap-2 self-end pb-2 text-xs text-slate-300">
+                <label className="flex items-center gap-2 self-end pb-2 text-xs text-ink">
                   <input
                     type="checkbox"
                     checked={forceRefresh}
                     onChange={(e) => setForceRefresh(e.target.checked)}
-                    className="rounded border-slate-600 bg-[#050811]"
+                    className="h-4 w-4 accent-berry"
                   />
                   Bypass cache
                 </label>
@@ -364,21 +331,21 @@ export default function HomePage() {
 
         {/* Error */}
         {error && (
-          <div className="mb-6 rounded-xl border border-[#FC6255]/50 bg-[#FC6255]/10 px-4 py-3 text-sm text-[#FC6255]">
+          <div className="mb-6 border border-danger bg-danger/10 px-4 py-3 text-sm text-danger">
             {error}
           </div>
         )}
 
         {/* Live SSE Pipeline Theater */}
         {steps.length > 0 && (
-          <section className="mb-8 rounded-2xl border border-[#58C4DD]/30 bg-[#0b1120]/90 p-5">
+          <section className="mb-8 border-2 border-ink bg-card p-5 shadow-hard">
             <div className="mb-3 flex items-center justify-between">
-              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#58C4DD]">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-berry">
                 <Activity className="h-4 w-4" />
                 Live Fireworks Ultra-Fast Pipeline
               </div>
               {isRunning && (
-                <span className="inline-flex items-center gap-1.5 font-mono text-xs text-[#F0AC5F]">
+                <span className="inline-flex items-center gap-1.5 font-space text-xs text-berry">
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   Streaming…
                 </span>
@@ -388,25 +355,25 @@ export default function HomePage() {
               {steps.map((s, idx) => (
                 <div
                   key={`${s.stage}-${idx}`}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800/80 bg-[#050811]/70 px-3.5 py-2 text-xs"
+                  className="flex flex-wrap items-center justify-between gap-2 border border-ink bg-paper px-3.5 py-2 text-xs"
                 >
                   <div className="flex items-center gap-2">
-                    <CheckCircle2 className="h-3.5 w-3.5 text-[#83C167]" />
-                    <span className="font-medium text-slate-100">{s.label}</span>
+                    <CheckCircle2 className="h-3.5 w-3.5 text-leaf" />
+                    <span className="font-medium text-ink">{s.label}</span>
                     {s.detail && (
-                      <span className="font-mono text-slate-400">
+                      <span className="font-space text-soft">
                         · {s.detail}
                       </span>
                     )}
                   </div>
-                  <div className="flex items-center gap-3 font-mono text-[11px]">
+                  <div className="flex items-center gap-3 font-space text-[11px]">
                     {s.tokPerSec !== undefined && (
-                      <span className="rounded bg-[#58C4DD]/15 px-2 py-0.5 text-[#58C4DD]">
+                      <span className="bg-sun px-2 py-0.5 text-ink">
                         {s.tokPerSec} tok/s
                       </span>
                     )}
                     {s.elapsedMs !== undefined && (
-                      <span className="text-slate-400">
+                      <span className="text-soft">
                         {(s.elapsedMs / 1000).toFixed(2)}s
                       </span>
                     )}
@@ -421,8 +388,8 @@ export default function HomePage() {
         {recentProjects.length > 0 && (
           <section className="mb-8">
             <div className="mb-3 flex items-center justify-between">
-              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                <Film className="h-3.5 w-3.5 text-[#58C4DD]" />
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-soft">
+                <Film className="h-3.5 w-3.5 text-berry" />
                 Showcase Gallery ({recentProjects.length} ready to watch)
               </div>
             </div>
@@ -432,10 +399,10 @@ export default function HomePage() {
                 return (
                   <div
                     key={proj.id}
-                    className={`group flex flex-col justify-between gap-2 rounded-xl border p-4 transition ${
+                    className={`group flex flex-col justify-between gap-2 border p-4 transition ${
                       isActive
-                        ? "border-[#58C4DD] bg-[#58C4DD]/10 shadow-[0_0_28px_rgba(88,196,221,0.12)]"
-                        : "border-slate-800 bg-[#0b1120]/80 hover:border-[#58C4DD]/50"
+                        ? "border-ink bg-sun/40 shadow-hard-pink"
+                        : "border-ink bg-card hover:shadow-hard"
                     }`}
                   >
                     <button
@@ -444,28 +411,28 @@ export default function HomePage() {
                       className="flex flex-col gap-1 text-left"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="truncate font-mono text-xs font-semibold text-white">
+                        <span className="truncate font-space text-xs font-semibold text-ink">
                           {proj.repo.owner}/{proj.repo.name}
                         </span>
-                        <span className="font-mono text-[11px] font-semibold text-[#58C4DD]">
+                        <span className="font-space text-[11px] font-semibold text-berry">
                           {loadingProjectId === proj.id
                             ? "…"
                             : `${Math.round(proj.totalDurationSec)}s ▶`}
                         </span>
                       </div>
-                      <span className="truncate font-serif text-base text-[#F0AC5F]">
+                      <span className="truncate font-display font-extrabold tracking-tight text-base text-berry">
                         {proj.repo.architecturePattern}
                       </span>
                     </button>
 
-                    <div className="flex items-center justify-between border-t border-slate-800/70 pt-2 font-mono text-[10px] text-slate-400">
+                    <div className="flex items-center justify-between border-t border-ink pt-2 font-space text-[10px] text-soft">
                       <span>
                         {proj.repo.language} · {proj.telemetry.overallTokPerSec}{" "}
                         tok/s
                       </span>
                       <Link
                         href={`/v/${encodeURIComponent(proj.id)}`}
-                        className="inline-flex items-center gap-1 text-slate-300 hover:text-[#58C4DD]"
+                        className="inline-flex items-center gap-1 text-ink hover:text-berry"
                       >
                         /v/{proj.id.slice(-6)}
                         <ExternalLink className="h-2.5 w-2.5" />
@@ -485,48 +452,48 @@ export default function HomePage() {
 
             {/* Telemetry Summary Strip */}
             <section className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-              <div className="rounded-xl border border-slate-800 bg-[#0b1120] p-4">
-                <div className="text-xs text-slate-400">
+              <div className="border border-ink bg-card p-4">
+                <div className="text-xs text-soft">
                   Fireworks Throughput
                 </div>
-                <div className="mt-1 font-mono text-2xl font-semibold text-[#58C4DD]">
+                <div className="mt-1 font-space text-2xl font-semibold text-berry">
                   {plan.telemetry.overallTokPerSec}{" "}
                   <span className="text-xs">tok/s</span>
                 </div>
-                <div className="mt-1 truncate font-mono text-[11px] text-slate-400">
+                <div className="mt-1 truncate font-space text-[11px] text-soft">
                   {plan.telemetry.routedModels.join(", ")}
                 </div>
               </div>
-              <div className="rounded-xl border border-slate-800 bg-[#0b1120] p-4">
-                <div className="text-xs text-slate-400">Generation Time</div>
-                <div className="mt-1 font-mono text-2xl font-semibold text-[#83C167]">
+              <div className="border border-ink bg-card p-4">
+                <div className="text-xs text-soft">Generation Time</div>
+                <div className="mt-1 font-space text-2xl font-semibold text-leaf">
                   {(plan.telemetry.totalMs / 1000).toFixed(1)}s
                 </div>
-                <div className="mt-1 font-mono text-[11px] text-slate-400">
+                <div className="mt-1 font-space text-[11px] text-soft">
                   {plan.telemetry.filesAnalyzed} / {plan.telemetry.totalTreeFiles}{" "}
                   files
                 </div>
               </div>
-              <div className="rounded-xl border border-slate-800 bg-[#0b1120] p-4">
-                <div className="text-xs text-slate-400">
+              <div className="border border-ink bg-card p-4">
+                <div className="text-xs text-soft">
                   Architecture Pattern
                 </div>
-                <div className="mt-1 truncate font-serif text-lg font-medium text-[#F0AC5F]">
+                <div className="mt-1 truncate font-display font-extrabold text-lg text-berry">
                   {plan.repo.architecturePattern}
                 </div>
-                <div className="mt-1 font-mono text-[11px] text-slate-400">
+                <div className="mt-1 font-space text-[11px] text-soft">
                   {plan.architecture.nodes.length} nodes ·{" "}
                   {plan.requestHops.length} request hops
                 </div>
               </div>
-              <div className="rounded-xl border border-slate-800 bg-[#0b1120] p-4">
-                <div className="text-xs text-slate-400">
+              <div className="border border-ink bg-card p-4">
+                <div className="text-xs text-soft">
                   Synced Audio Runtime
                 </div>
-                <div className="mt-1 font-mono text-2xl font-semibold text-white">
+                <div className="mt-1 font-space text-2xl font-semibold text-ink">
                   {Math.round(plan.totalDurationInFrames / plan.fps)}s
                 </div>
-                <div className="mt-1 truncate font-mono text-[11px] text-slate-400">
+                <div className="mt-1 truncate font-space text-[11px] text-soft">
                   {plan.audio
                     ? `${plan.audio.voiceName} · ${plan.audio.alignmentMethod}`
                     : `6 acts · ${plan.captions.length} captions`}
@@ -535,15 +502,15 @@ export default function HomePage() {
             </section>
 
             {/* Tabbed Technical Breakdown Drawer */}
-            <section className="rounded-2xl border border-slate-800 bg-[#0b1120] p-6">
-              <div className="mb-5 flex flex-wrap items-center gap-2 border-b border-slate-800 pb-4">
+            <section className="border-2 border-ink bg-card p-4 shadow-hard sm:p-6">
+              <div className="mb-5 flex flex-wrap items-center gap-2 border-b border-ink pb-4">
                 <button
                   type="button"
                   onClick={() => setActiveTab("storyboard")}
-                  className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 font-mono text-xs transition ${
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 font-space text-xs transition ${
                     activeTab === "storyboard"
-                      ? "bg-[#58C4DD]/15 text-[#58C4DD] border border-[#58C4DD]/40"
-                      : "text-slate-400 hover:text-white"
+                      ? "bg-sun text-ink border-2 border-ink"
+                      : "border-2 border-transparent text-soft hover:border-ink hover:text-ink"
                   }`}
                 >
                   <Cpu className="h-3.5 w-3.5" />
@@ -552,10 +519,10 @@ export default function HomePage() {
                 <button
                   type="button"
                   onClick={() => setActiveTab("code")}
-                  className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 font-mono text-xs transition ${
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 font-space text-xs transition ${
                     activeTab === "code"
-                      ? "bg-[#FFFF00]/15 text-[#FFFF00] border border-[#FFFF00]/40"
-                      : "text-slate-400 hover:text-white"
+                      ? "bg-sun text-ink border-2 border-ink"
+                      : "border-2 border-transparent text-soft hover:border-ink hover:text-ink"
                   }`}
                 >
                   <Code2 className="h-3.5 w-3.5" />
@@ -564,10 +531,10 @@ export default function HomePage() {
                 <button
                   type="button"
                   onClick={() => setActiveTab("graph")}
-                  className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 font-mono text-xs transition ${
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 font-space text-xs transition ${
                     activeTab === "graph"
-                      ? "bg-[#83C167]/15 text-[#83C167] border border-[#83C167]/40"
-                      : "text-slate-400 hover:text-white"
+                      ? "bg-sun text-ink border-2 border-ink"
+                      : "border-2 border-transparent text-soft hover:border-ink hover:text-ink"
                   }`}
                 >
                   <Layers className="h-3.5 w-3.5" />
@@ -580,19 +547,19 @@ export default function HomePage() {
                   {plan.acts.map((act, idx) => (
                     <div
                       key={act.id}
-                      className="rounded-xl border border-slate-800 bg-[#050811]/80 p-4"
+                      className="border border-ink bg-paper p-4"
                     >
                       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                        <h3 className="font-serif text-lg text-white">
+                        <h3 className="font-display font-extrabold tracking-tight text-lg text-ink">
                           Act {idx + 1}: {act.title}{" "}
-                          <span className="ml-2 font-mono text-xs text-[#58C4DD]">
+                          <span className="ml-2 font-space text-xs text-berry">
                             [{act.type}]
                           </span>
                         </h3>
                         <div className="flex items-center gap-3">
                           {act.audioUrl && (
                             <div className="flex items-center gap-2">
-                              <Volume2 className="h-3.5 w-3.5 text-[#83C167]" />
+                              <Volume2 className="h-3.5 w-3.5 text-leaf" />
                               <audio
                                 controls
                                 preload="none"
@@ -601,7 +568,7 @@ export default function HomePage() {
                               />
                             </div>
                           )}
-                          <span className="font-mono text-xs text-slate-400">
+                          <span className="font-space text-xs text-soft">
                             {(act.durationInFrames / plan.fps).toFixed(1)}s ·{" "}
                             {act.beats.length} beats
                           </span>
@@ -611,10 +578,10 @@ export default function HomePage() {
                         {act.beats.map((beat) => (
                           <div
                             key={beat.id}
-                            className="rounded-lg border border-slate-800/70 bg-[#0b1120]/70 px-3.5 py-2.5 text-sm"
+                            className="border border-ink bg-card px-3.5 py-2.5 text-sm"
                           >
-                            <div className="mb-1 flex items-center justify-between font-mono text-[11px] text-slate-400">
-                              <span className="text-[#F0AC5F]">
+                            <div className="mb-1 flex items-center justify-between font-space text-[11px] text-soft">
+                              <span className="text-berry">
                                 {beat.action.kind}
                               </span>
                               <span>
@@ -622,7 +589,7 @@ export default function HomePage() {
                                 {beat.cameraTarget.zoom}x)
                               </span>
                             </div>
-                            <p className="text-slate-200">{beat.narration}</p>
+                            <p className="text-ink">{beat.narration}</p>
                           </div>
                         ))}
                       </div>
@@ -636,18 +603,18 @@ export default function HomePage() {
                   {plan.codeSpotlights.map((spot) => (
                     <div
                       key={spot.id}
-                      className="overflow-hidden rounded-xl border border-slate-800 bg-[#050811]"
+                      className="overflow-hidden border-2 border-ink bg-card"
                     >
-                      <div className="flex items-center justify-between border-b border-slate-800 px-4 py-2.5 text-xs">
-                        <span className="font-mono text-[#58C4DD]">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-ink px-4 py-2.5 text-xs">
+                        <span className="font-space text-berry">
                           {spot.filePath} · {spot.symbolName}
                         </span>
-                        <span className="rounded bg-[#83C167]/15 px-2 py-0.5 font-mono text-[11px] text-[#83C167]">
+                        <span className="bg-sun px-2 py-0.5 font-space text-[11px] text-ink">
                           {spot.verificationMethod} (L{spot.highlightStart}–L
                           {spot.highlightEnd})
                         </span>
                       </div>
-                      <div className="overflow-x-auto p-3 font-mono text-xs leading-5">
+                      <div className="overflow-x-auto bg-ink p-3 font-space text-xs leading-5">
                         {spot.lines.map((line) => {
                           const active =
                             line.lineNumber >= spot.highlightStart &&
@@ -657,11 +624,11 @@ export default function HomePage() {
                               key={line.lineNumber}
                               className={`flex px-2 ${
                                 active
-                                  ? "border-l-2 border-[#FFFF00] bg-[#FFFF00]/10"
+                                  ? "border-l-2 border-sun bg-sun/15"
                                   : "opacity-45"
                               }`}
                             >
-                              <span className="mr-3 w-8 select-none text-right text-slate-500">
+                              <span className="mr-3 w-8 select-none text-right text-paper/60">
                                 {line.lineNumber}
                               </span>
                               <span className="whitespace-pre">
@@ -675,8 +642,8 @@ export default function HomePage() {
                           );
                         })}
                       </div>
-                      <div className="border-t border-slate-800 bg-[#0b1120]/70 px-4 py-2.5 text-xs text-slate-300">
-                        <Sparkles className="mr-1.5 inline h-3.5 w-3.5 text-[#FFFF00]" />
+                      <div className="border-t border-ink bg-card px-4 py-2.5 text-xs text-ink">
+                        <Sparkles className="mr-1.5 inline h-3.5 w-3.5 text-berry" />
                         {spot.callout}
                       </div>
                     </div>
@@ -685,7 +652,7 @@ export default function HomePage() {
               )}
 
               {activeTab === "graph" && (
-                <div className="overflow-hidden rounded-xl border border-slate-800 bg-[#050811]">
+                <div className="overflow-hidden border border-ink bg-paper">
                   <svg viewBox="0 0 1920 1080" className="h-auto w-full">
                     <defs>
                       <marker
@@ -697,7 +664,7 @@ export default function HomePage() {
                         markerHeight="6"
                         orient="auto-start-reverse"
                       >
-                        <path d="M 0 1 L 10 5 L 0 9 z" fill="#58C4DD" />
+                        <path d="M 0 1 L 10 5 L 0 9 z" fill="#2a1a2e" />
                       </marker>
                     </defs>
                     {plan.architecture.edges.map((edge, idx) => {
@@ -711,8 +678,8 @@ export default function HomePage() {
                           key={`${edge.id}-${idx}`}
                           d={d}
                           fill="none"
-                          stroke="#58C4DD"
-                          strokeOpacity={0.65}
+                          stroke="#2a1a2e"
+                          strokeOpacity={0.75}
                           strokeWidth={3}
                           markerEnd="url(#arrowStatic)"
                         />
@@ -720,10 +687,11 @@ export default function HomePage() {
                     })}
                     {plan.architecture.nodes.map((node) => {
                       if (!node.layout) return null;
-                      const layer = plan.architecture.layers.find(
+                      const layerIndex = plan.architecture.layers.findIndex(
                         (l) => l.id === node.layerId
                       );
-                      const stroke = layer?.color || "#58C4DD";
+                      const fill =
+                        LAYER_FILLS[Math.max(0, layerIndex) % LAYER_FILLS.length];
                       const x = node.layout.x - node.layout.width / 2;
                       const y = node.layout.y - node.layout.height / 2;
                       return (
@@ -733,15 +701,14 @@ export default function HomePage() {
                             y={y}
                             width={node.layout.width}
                             height={node.layout.height}
-                            rx={14}
-                            fill="#0b1120"
-                            stroke={stroke}
+                            fill={fill}
+                            stroke="#2a1a2e"
                             strokeWidth={3}
                           />
                           <text
                             x={node.layout.x}
                             y={node.layout.y - 8}
-                            fill="#ffffff"
+                            fill="#2a1a2e"
                             fontSize={22}
                             fontWeight={600}
                             textAnchor="middle"
@@ -751,7 +718,7 @@ export default function HomePage() {
                           <text
                             x={node.layout.x}
                             y={node.layout.y + 22}
-                            fill={stroke}
+                            fill="#2a1a2e"
                             fontSize={14}
                             textAnchor="middle"
                             fontFamily="monospace"
