@@ -64,7 +64,7 @@ type InspectorTab = "storyboard" | "code" | "graph";
 
 export default function HomePage() {
   const [repoUrl, setRepoUrl] = useState(SAMPLE_REPOS[0]);
-  const [mode, setMode] = useState<VideoMode>("fast_60s");
+  const [mode, setMode] = useState<VideoMode>("deep_5m");
   const [tone, setTone] = useState<NarratorTone>("3b1b_intuitive");
   const [routingMode, setRoutingMode] =
     useState<ModelRoutingMode>("ultrafast_dual");
@@ -312,8 +312,9 @@ export default function HomePage() {
                     onChange={(e) => setMode(e.target.value as VideoMode)}
                     className="rounded-lg border border-slate-700 bg-[#050811] px-2.5 py-2 text-xs text-white"
                   >
-                    <option value="fast_60s">~90s Fast Explainer</option>
-                    <option value="full_cinema">2.5m Full Cinema</option>
+                    <option value="deep_5m">~5m Deep Lecture (3Blue1Brown)</option>
+                    <option value="full_cinema">~2.5m Full Explainer</option>
+                    <option value="fast_60s">~90s Quick Overview</option>
                   </select>
                 </label>
 

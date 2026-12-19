@@ -220,8 +220,8 @@ async function synthesizeEdgeOnce(
     });
 
     const escaped = escapeXmlForSsml(text);
-    // Calm, deliberate documentary pacing (-4% rate)
-    const { audioStream, metadataStream } = tts.toStream(escaped, { rate: "-4%" });
+    // Unhurried, calm 3Blue1Brown teacher cadence (-6% rate)
+    const { audioStream, metadataStream } = tts.toStream(escaped, { rate: "-6%" });
 
     const audioChunks: Buffer[] = [];
     const wordTimings: WordTiming[] = [];

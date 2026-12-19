@@ -11,7 +11,7 @@ export const NarratorToneSchema = z.enum([
 ]);
 export type NarratorTone = z.infer<typeof NarratorToneSchema>;
 
-export const VideoModeSchema = z.enum(["fast_60s", "full_cinema"]);
+export const VideoModeSchema = z.enum(["fast_60s", "full_cinema", "deep_5m"]);
 export type VideoMode = z.infer<typeof VideoModeSchema>;
 
 export const ModelRoutingModeSchema = z.enum(["nexus_auto", "ultrafast_dual"]);
@@ -378,7 +378,7 @@ export const DirectorActInputSchema = z.object({
   id: z.string(),
   type: ActTypeSchema,
   title: z.string(),
-  beats: z.array(DirectorBeatInputSchema).min(1).max(6),
+  beats: z.array(DirectorBeatInputSchema).min(1).max(8),
 });
 
 export const DirectorPassSchema = z.object({

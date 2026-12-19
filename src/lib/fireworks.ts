@@ -334,7 +334,16 @@ function buildPass2Prompts(
   const wordBudget =
     mode === "fast_60s"
       ? "TOTAL script length: 215–260 words (~85–105 seconds spoken). Keep every sentence crystal clear, warm, and easy to follow on the first listen (18–30 words per beat)."
-      : "TOTAL script length: 360–450 words (~2.3–3.0 minutes spoken). Teach patiently from first principles so a newcomer finishes truly understanding both the CS concept and the real codebase.";
+      : mode === "full_cinema"
+      ? "TOTAL script length: 360–450 words (~2.3–3.0 minutes spoken). Teach patiently from first principles so a newcomer finishes truly understanding both the CS concept and the real codebase."
+      : `TOTAL script length: 640–760 words (~4.5 to 5.5 MINUTES spoken — a true unhurried 3Blue1Brown mini-lecture!).
+Hit these per-act targets so NO section feels rushed:
+- act_1 (hook, 2–3 beats): 80–100 words (~35s). Paint a vivid everyday analogy and explain WHY this problem hurts at scale.
+- act_2 (insight / CS Basics, 3–4 beats): 135–165 words (~60s). Teach the Computer Science fundamental patiently from first principles—walk through WHY the naive model fails, then build the breakthrough idea step by step before naming any files.
+- act_3 (architecture, 3–4 beats): 120–145 words (~55s). Introduce each module calmly, linking it back to the CS concept you just taught and explaining how the pieces talk to each other.
+- act_4 (request_flow, 5–6 beats): 145–175 words (~70s). Walk slowly through one real user prompt step-by-step (25–32 words per hop) so the viewer can watch every packet and transformation comfortably.
+- act_5 (code_lens, 3 beats): 120–150 words (~60s — ~40–50 words per code spotlight!). Give the viewer time to read the real lines, explain what each line accomplishes in plain English, and highlight the clever trick.
+- act_6 (recap, 2 beats): 55–75 words (~28s). Zoom out and tie everything back to the timeless CS principles.`;
 
   const system = `You are a 3Blue1Brown Teacher & Visual Director turning a verified software architecture into a 6-Act FIRST-PRINCIPLES Teaching Storyboard JSON.
 
@@ -748,7 +757,7 @@ export async function generateVideoPlan(options: GeneratePlanOptions): Promise<V
     pass2Prompts.system,
     pass2Prompts.user,
     DirectorPassSchema,
-    12000
+    16000
   );
 
   emit({

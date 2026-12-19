@@ -40,8 +40,8 @@ export const CodeLensOverlay: React.FC<CodeLensOverlayProps> = ({
 
   // Yellow focus beam sweeps smoothly across lines after card lands
   const beamProgress = easeOutCubic(clamp01((beatElapsed - 12) / 28));
-  // Progressive character-by-character typing reveal for the highlighted key lines!
-  const typingProgress = clamp01((beatElapsed - 16) / Math.min(beatDuration * 0.48, 120));
+  // Progressive character-by-character typing reveal for the highlighted key lines (~2s so viewer has ample reading time!)
+  const typingProgress = clamp01((beatElapsed - 16) / Math.min(beatDuration * 0.32, 115));
   const calloutArrowProgress = easeOutCubic(clamp01((beatElapsed - 36) / 30));
   const calloutCardSpring = spring({
     frame: Math.max(0, beatElapsed - 42),

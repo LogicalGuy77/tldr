@@ -13,9 +13,9 @@ export const dynamic = "force-dynamic";
 
 const GenerateRequestSchema = z.object({
   repoUrl: z.string().min(1),
-  mode: VideoModeSchema.default("fast_60s"),
+  mode: VideoModeSchema.default("deep_5m"),
   tone: NarratorToneSchema.default("3b1b_intuitive"),
-  routingMode: ModelRoutingModeSchema.default("nexus_auto"),
+  routingMode: ModelRoutingModeSchema.default("ultrafast_dual"),
   ttsProvider: TtsProviderChoiceSchema.default("auto"),
   skipAudio: z.boolean().default(false),
   forceRefresh: z.boolean().default(false),

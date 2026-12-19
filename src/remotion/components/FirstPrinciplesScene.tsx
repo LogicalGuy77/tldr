@@ -389,8 +389,11 @@ export const FirstPrinciplesScene: React.FC<FirstPrinciplesSceneProps> = ({
     );
   }
 
-  // Beat 1 reveals the Naive CS Problem (left); Beat 2 reveals the CS Breakthrough (right)
-  const beat2Start = act.beats[1]?.startFrame ?? Math.round(act.durationInFrames * 0.48);
+  // First half of Act 2 beats explain the Naive CS Problem (left);
+  // Second half reveal the First-Principles CS Breakthrough (right)!
+  const splitIdx = Math.max(1, Math.floor(act.beats.length / 2));
+  const beat2Start =
+    act.beats[splitIdx]?.startFrame ?? Math.round(act.durationInFrames * 0.48);
 
   const headerSpring = spring({
     frame: actLocalFrame,

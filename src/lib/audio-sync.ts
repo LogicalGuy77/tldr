@@ -13,8 +13,8 @@ import {
 import { getProjectDir, saveProjectPlan } from "./storage";
 import { synthesizeNarration, type SynthesisResult } from "./tts";
 
-const ACT_BREATH_FRAMES = Math.round(0.45 * VIDEO_FPS); // 0.45s calm transition between acts
-const ACT_TAIL_PADDING_FRAMES = Math.round(0.3 * VIDEO_FPS); // 0.3s breathing tail after speech ends
+const ACT_BREATH_FRAMES = Math.round(0.9 * VIDEO_FPS); // 0.9s calm contemplative pause between acts
+const ACT_TAIL_PADDING_FRAMES = Math.round(0.6 * VIDEO_FPS); // 0.6s breathing tail after speech ends
 
 function countSpokenWords(text: string): number {
   return text.trim().split(/\s+/).filter(Boolean).length;
