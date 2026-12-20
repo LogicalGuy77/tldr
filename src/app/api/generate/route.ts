@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
+import { getServerSession } from "@/lib/auth";
 import { generateVideoPlan, type GenerationProgressEvent } from "@/lib/fireworks";
 import {
   ModelRoutingModeSchema,
@@ -22,6 +23,14 @@ const GenerateRequestSchema = z.object({
 });
 
 export async function POST(req: NextRequest) {
+  const session = await getServerSession();
+  if (!session) {
+    return Response.json(
+      { error: "Please sign in to generate videos." },
+      { status: 401 }
+    );
+  }
+
   let parsedBody: z.infer<typeof GenerateRequestSchema>;
   try {
     const json = await req.json();

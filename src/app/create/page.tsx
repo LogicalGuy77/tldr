@@ -92,6 +92,31 @@ function CreateStudioContent() {
   const [steps, setSteps] = useState<ProgressStep[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [completedPlan, setCompletedPlan] = useState<VideoPlan | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/auth")
+      .then((r) => (r.ok ? r.json() : { user: null }))
+      .then((data: { user?: unknown }) => {
+        if (!active) return;
+        if (!data.user) {
+          const qs = searchParams.toString();
+          const nextPath = qs ? `/create?${qs}` : "/create";
+          router.replace(`/login?next=${encodeURIComponent(nextPath)}`);
+          return;
+        }
+        setAuthChecked(true);
+      })
+      .catch(() => {
+        if (active) {
+          router.replace("/login?next=%2Fcreate");
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [router, searchParams]);
 
   useEffect(() => {
     const qRepo = searchParams.get("repo");
@@ -168,6 +193,17 @@ function CreateStudioContent() {
     } finally {
       setIsRunning(false);
     }
+  }
+
+  if (!authChecked) {
+    return (
+      <main className="mx-auto flex min-h-[60vh] max-w-4xl items-center justify-center px-6 py-12">
+        <div className="inline-flex items-center gap-2.5 rounded-2xl border-2 border-ink bg-card px-5 py-3 font-space text-xs font-bold text-ink shadow-hard">
+          <Loader2 className="h-4 w-4 animate-spin text-berry" />
+          Checking studio session…
+        </div>
+      </main>
+    );
   }
 
   return (
