@@ -356,14 +356,13 @@ export async function generateManimClipForAct(
       });
       code = await callFireworksForManim(messages);
     } else {
-      onStatus?.(
-        `Manim clip failed for "${act.title}" after ${maxAttempts} attempts (falling back to React scene).`
+      throw new Error(
+        `Manim CE render failed for "${act.title}" after ${maxAttempts} attempts: ${res.stderr.slice(-400)}`
       );
-      return null;
     }
   }
 
-  return null;
+  throw new Error(`Manim CE render did not produce a clip for "${act.title}".`);
 }
 
 export async function synthesizeManimClipsForPlan(
@@ -372,8 +371,9 @@ export async function synthesizeManimClipsForPlan(
 ): Promise<VideoPlan> {
   const backend = await detectManimBackend();
   if (backend === "none") {
-    onStatus?.("Manim runtime not detected — using built-in React motion scenes.");
-    return plan;
+    throw new Error(
+      "Manim CE runtime is required (native `manim` CLI or Docker `manimcommunity/manim:stable` not found). Silent fallback is disabled to preserve animation quality."
+    );
   }
 
   const eligibleIndices = plan.acts
@@ -387,19 +387,14 @@ export async function synthesizeManimClipsForPlan(
   const worker = async () => {
     while (cursor < eligibleIndices.length) {
       const item = eligibleIndices[cursor++];
-      try {
-        const videoUrl = await generateManimClipForAct(plan, item.act, onStatus, backend);
-        if (videoUrl) {
-          updatedActs[item.idx] = {
-            ...updatedActs[item.idx],
-            manimVideoUrl: videoUrl,
-          };
-        }
-      } catch (err) {
-        onStatus?.(
-          `Skipping Manim for "${item.act.title}": ${err instanceof Error ? err.message : "unknown error"}`
-        );
+      const videoUrl = await generateManimClipForAct(plan, item.act, onStatus, backend);
+      if (!videoUrl) {
+        throw new Error(`Manim clip generation returned empty URL for "${item.act.title}".`);
       }
+      updatedActs[item.idx] = {
+        ...updatedActs[item.idx],
+        manimVideoUrl: videoUrl,
+      };
     }
   };
 

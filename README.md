@@ -1,3 +1,13 @@
+---
+title: tldr;
+emoji: 🎬
+colorFrom: pink
+colorTo: yellow
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
 # tldr;
 
 **Paste any public GitHub URL and generate an animated, narrated architectural explainer video from first principles.**

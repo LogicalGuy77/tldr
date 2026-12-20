@@ -1,4 +1,4 @@
-# Production all-in-one container for tldr:
+# Production all-in-one container for tldr; (Hugging Face Spaces / Docker):
 # Manim CE (native CLI, Cairo, Pango, PyAV) + Node 22 + Next.js + Remotion MP4 Export
 FROM manimcommunity/manim:stable
 
@@ -36,20 +36,21 @@ RUN npm ci
 # Copy application source
 COPY . .
 
-# Ensure data directory exists for cached projects & exports
-RUN mkdir -p /app/data/projects
-
 # Build Next.js production bundle
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN npm run build
 
-# Runtime defaults tuned for cloud containers (override in Railway/Render env)
+# Ensure runtime writable directories for Hugging Face Spaces non-root user (UID 1000)
+RUN mkdir -p /app/data/projects /tmp/remotion-cache \
+    && chmod -R 777 /app/data /tmp/remotion-cache
+
+# Hugging Face Spaces default port is 7860; full 1080p Manim quality enabled on 16GB RAM
 ENV NODE_ENV=production
-ENV PORT=3000
+ENV PORT=7860
 ENV HOSTNAME=0.0.0.0
-ENV MANIM_QUALITY=m
+ENV MANIM_QUALITY=h
 ENV MANIM_CONCURRENCY=2
 
-EXPOSE 3000
+EXPOSE 7860
 
 CMD ["npm", "run", "start"]
