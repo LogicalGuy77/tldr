@@ -27,16 +27,18 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && apt-get install -y --no-install-recommends nodejs \
     && rm -rf /var/lib/apt/lists/*
 
-# Install standalone Piper Neural TTS binary + warm documentary voice (en_US-ryan-medium)
-# 100% self-hosted ($0), zero cloud IP rate limits, immune to Edge TTS datacenter blocks
+# Install standalone Piper Neural TTS binary + high-quality studio voice (en_US-ryan-high)
+# 100% self-hosted ($0), zero cloud IP rate limits, verified at build time
 RUN mkdir -p /opt/piper/voices \
     && curl -fsSL https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_x86_64.tar.gz \
        | tar -xz -C /opt \
-    && curl -fsSL -o /opt/piper/voices/en_US-ryan-medium.onnx \
-       https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ryan/medium/en_US-ryan-medium.onnx \
-    && curl -fsSL -o /opt/piper/voices/en_US-ryan-medium.onnx.json \
-       https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ryan/medium/en_US-ryan-medium.onnx.json \
-    && chmod +x /opt/piper/piper
+    && curl -fsSL -o /opt/piper/voices/en_US-ryan-high.onnx \
+       https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ryan/high/en_US-ryan-high.onnx \
+    && curl -fsSL -o /opt/piper/voices/en_US-ryan-high.onnx.json \
+       https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ryan/high/en_US-ryan-high.onnx.json \
+    && chmod +x /opt/piper/piper \
+    && echo "Ready." | LD_LIBRARY_PATH=/opt/piper /opt/piper/piper --model /opt/piper/voices/en_US-ryan-high.onnx --output_file /tmp/piper-check.wav \
+    && rm -f /tmp/piper-check.wav
 
 WORKDIR /app
 

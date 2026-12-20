@@ -16,7 +16,7 @@ import type {
 const execFileAsync = promisify(execFile);
 const PIPER_BIN = process.env.PIPER_BIN?.trim() || "/opt/piper/piper";
 const PIPER_MODEL =
-  process.env.PIPER_MODEL?.trim() || "/opt/piper/voices/en_US-ryan-medium.onnx";
+  process.env.PIPER_MODEL?.trim() || "/opt/piper/voices/en_US-ryan-high.onnx";
 
 export async function isPiperAvailable(): Promise<boolean> {
   try {
@@ -110,7 +110,7 @@ async function synthesizePiperLocal(text: string): Promise<SynthesisResult> {
       audioBuffer,
       durationSec,
       provider: "piper_local",
-      voiceName: "en_US-ryan-medium (Piper Neural)",
+      voiceName: "en_US-ryan-high (Piper Neural)",
       wordTimings: [],
     };
   } finally {
