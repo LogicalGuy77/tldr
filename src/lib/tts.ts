@@ -293,17 +293,95 @@ async function synthesizeEdgeOnce(
   }
 }
 
+function splitIntoTtsChunks(text: string, maxWords = 68): string[] {
+  const sentences = text
+    .split(/(?<=[.!?])\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (sentences.length <= 1) return [text];
+
+  const chunks: string[] = [];
+  let current: string[] = [];
+  let currentWords = 0;
+
+  for (const s of sentences) {
+    const w = s.split(/\s+/).filter(Boolean).length;
+    if (current.length > 0 && currentWords + w > maxWords) {
+      chunks.push(current.join(" "));
+      current = [s];
+      currentWords = w;
+    } else {
+      current.push(s);
+      currentWords += w;
+    }
+  }
+  if (current.length > 0) {
+    chunks.push(current.join(" "));
+  }
+  return chunks;
+}
+
+async function synthesizeEdgeChunkWithRetry(
+  chunkText: string,
+  primaryVoice: string
+): Promise<SynthesisResult> {
+  const voices = [primaryVoice, primaryVoice, "en-US-AndrewNeural"];
+  let lastErr: unknown;
+  for (let attempt = 0; attempt < voices.length; attempt++) {
+    try {
+      return await synthesizeEdgeOnce(chunkText, voices[attempt]);
+    } catch (err) {
+      lastErr = err;
+      if (attempt < voices.length - 1) {
+        await new Promise((r) => setTimeout(r, 500 * (attempt + 1)));
+      }
+    }
+  }
+  throw lastErr instanceof Error
+    ? lastErr
+    : new Error("Edge TTS chunk synthesis failed after retries");
+}
+
 async function synthesizeEdgeWithRetry(
   text: string,
   tone: NarratorTone
 ): Promise<SynthesisResult> {
   const voice = pickEdgeVoice(tone);
-  try {
-    return await synthesizeEdgeOnce(text, voice);
-  } catch {
-    // One clean retry with reliable AndrewNeural voice
-    return await synthesizeEdgeOnce(text, "en-US-AndrewNeural");
+  const chunks = splitIntoTtsChunks(text, 68);
+
+  if (chunks.length === 1) {
+    return synthesizeEdgeChunkWithRetry(chunks[0], voice);
   }
+
+  const buffers: Buffer[] = [];
+  const combinedWords: WordTiming[] = [];
+  let offsetSec = 0;
+  let resolvedVoice = voice;
+
+  for (const chunk of chunks) {
+    const part = await synthesizeEdgeChunkWithRetry(chunk, voice);
+    resolvedVoice = part.voiceName;
+    buffers.push(part.audioBuffer);
+    for (const wt of part.wordTimings) {
+      combinedWords.push({
+        word: wt.word,
+        startSec: wt.startSec + offsetSec,
+        endSec: wt.endSec + offsetSec,
+      });
+    }
+    offsetSec += part.durationSec;
+  }
+
+  const audioBuffer = Buffer.concat(buffers);
+  const durationSec = await measureMp3DurationSec(audioBuffer, text);
+
+  return {
+    audioBuffer,
+    durationSec: Math.max(durationSec, offsetSec * 0.95),
+    provider: "edge_tts",
+    voiceName: resolvedVoice,
+    wordTimings: combinedWords,
+  };
 }
 
 export async function synthesizeNarration(

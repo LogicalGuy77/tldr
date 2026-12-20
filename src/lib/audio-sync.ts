@@ -273,15 +273,25 @@ export async function synthesizeAndSyncPlanAudio(
   const audioDir = path.join(getProjectDir(plan.id), "audio");
   await fs.mkdir(audioDir, { recursive: true });
 
-  // Fire all 6 acts' TTS syntheses CONCURRENTLY via Promise.all
-  const results = await Promise.all(
-    plan.acts.map(async (act): Promise<{ act: Act; synth: SynthesisResult }> => {
+  // Synthesize acts with bounded concurrency (2 at a time) so cloud IPs never hit Edge TTS WSS throttling
+  const results: Array<{ act: Act; synth: SynthesisResult }> = new Array(plan.acts.length);
+  const maxConcurrent = 2;
+  let cursor = 0;
+
+  const worker = async () => {
+    while (cursor < plan.acts.length) {
+      const idx = cursor++;
+      const act = plan.acts[idx];
       const fullActText = act.beats.map((b) => b.narration.trim()).join(" ");
       const synth = await synthesizeNarration(fullActText, plan.tone, ttsChoice);
       const filename = `${act.id}.mp3`;
       await fs.writeFile(path.join(audioDir, filename), synth.audioBuffer);
-      return { act, synth };
-    })
+      results[idx] = { act, synth };
+    }
+  };
+
+  await Promise.all(
+    Array.from({ length: Math.min(maxConcurrent, plan.acts.length) }, worker)
   );
 
   let usedWordTimestampsCount = 0;
