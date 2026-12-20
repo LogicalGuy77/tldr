@@ -27,6 +27,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && apt-get install -y --no-install-recommends nodejs \
     && rm -rf /var/lib/apt/lists/*
 
+# Install standalone Piper Neural TTS binary + warm documentary voice (en_US-ryan-medium)
+# 100% self-hosted ($0), zero cloud IP rate limits, immune to Edge TTS datacenter blocks
+RUN mkdir -p /opt/piper/voices \
+    && curl -fsSL https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_x86_64.tar.gz \
+       | tar -xz -C /opt \
+    && curl -fsSL -o /opt/piper/voices/en_US-ryan-medium.onnx \
+       https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ryan/medium/en_US-ryan-medium.onnx \
+    && curl -fsSL -o /opt/piper/voices/en_US-ryan-medium.onnx.json \
+       https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ryan/medium/en_US-ryan-medium.onnx.json \
+    && chmod +x /opt/piper/piper
+
 WORKDIR /app
 
 # Install Node dependencies cleanly

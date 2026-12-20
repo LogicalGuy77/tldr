@@ -1,3 +1,9 @@
+import { execFile, spawn } from "node:child_process";
+import crypto from "node:crypto";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { promisify } from "node:util";
 import { MsEdgeTTS, OUTPUT_FORMAT } from "msedge-tts";
 import { parseBuffer } from "music-metadata";
 import type {
@@ -6,6 +12,73 @@ import type {
   TtsProviderChoice,
   WordTiming,
 } from "./schema";
+
+const execFileAsync = promisify(execFile);
+const PIPER_BIN = process.env.PIPER_BIN?.trim() || "/opt/piper/piper";
+const PIPER_MODEL =
+  process.env.PIPER_MODEL?.trim() || "/opt/piper/voices/en_US-ryan-medium.onnx";
+
+async function isPiperAvailable(): Promise<boolean> {
+  try {
+    await fs.access(PIPER_BIN);
+    await fs.access(PIPER_MODEL);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function synthesizePiperLocal(text: string): Promise<SynthesisResult> {
+  const id = crypto.randomBytes(6).toString("hex");
+  const wavPath = path.join(os.tmpdir(), `tldr-tts-${id}.wav`);
+  const mp3Path = path.join(os.tmpdir(), `tldr-tts-${id}.mp3`);
+
+  try {
+    // Run standalone Piper neural TTS (length_scale 1.06 = calm teacher cadence)
+    await new Promise<void>((resolve, reject) => {
+      const child = spawn(
+        PIPER_BIN,
+        ["--model", PIPER_MODEL, "--length_scale", "1.06", "--output_file", wavPath],
+        { stdio: ["pipe", "ignore", "pipe"] }
+      );
+      let errBuf = "";
+      child.stderr.on("data", (d: Buffer) => {
+        errBuf += d.toString("utf8");
+      });
+      child.on("error", reject);
+      child.on("close", (code) => {
+        if (code === 0) resolve();
+        else reject(new Error(`Piper exited ${code}: ${errBuf.slice(-300)}`));
+      });
+      child.stdin.write(text);
+      child.stdin.end();
+    });
+
+    // Encode WAV -> compact 64kbps mono MP3 via ffmpeg
+    await execFileAsync(
+      "ffmpeg",
+      ["-y", "-loglevel", "error", "-i", wavPath, "-ac", "1", "-ar", "24000", "-b:a", "64k", mp3Path],
+      { timeout: 60_000 }
+    );
+
+    const audioBuffer = await fs.readFile(mp3Path);
+    if (audioBuffer.length < 512) {
+      throw new Error("Piper TTS produced empty MP3 output");
+    }
+
+    const durationSec = await measureMp3DurationSec(audioBuffer, text);
+    return {
+      audioBuffer,
+      durationSec,
+      provider: "piper_local",
+      voiceName: "en_US-ryan-medium (Piper Neural)",
+      wordTimings: [],
+    };
+  } finally {
+    await fs.rm(wavPath, { force: true }).catch(() => {});
+    await fs.rm(mp3Path, { force: true }).catch(() => {});
+  }
+}
 
 export interface SynthesisResult {
   audioBuffer: Buffer;
@@ -396,26 +469,36 @@ export async function synthesizeNarration(
 
   const attempts: Array<() => Promise<SynthesisResult>> = [];
 
+  const piperReady = await isPiperAvailable();
+
   if (choice === "elevenlabs") {
     attempts.push(
       () => synthesizeElevenLabs(text, tone),
       () => synthesizeDeepgram(text, tone),
+      ...(piperReady ? [() => synthesizePiperLocal(text)] : []),
       () => synthesizeEdgeWithRetry(text, tone)
     );
   } else if (choice === "deepgram") {
     attempts.push(
       () => synthesizeDeepgram(text, tone),
+      ...(piperReady ? [() => synthesizePiperLocal(text)] : []),
       () => synthesizeEdgeWithRetry(text, tone)
     );
   } else if (choice === "edge_tts") {
-    attempts.push(() => synthesizeEdgeWithRetry(text, tone));
+    attempts.push(
+      () => synthesizeEdgeWithRetry(text, tone),
+      ...(piperReady ? [() => synthesizePiperLocal(text)] : [])
+    );
   } else {
-    // "auto": ElevenLabs (if key set) -> Deepgram (if key set) -> Free Edge-TTS ($0)
+    // "auto": ElevenLabs (if key) -> Deepgram (if key) -> Self-hosted Piper Neural (in cloud Docker) -> Edge TTS (local)
     if (process.env.ELEVENLABS_API_KEY?.trim()) {
       attempts.push(() => synthesizeElevenLabs(text, tone));
     }
     if (process.env.DEEPGRAM_API_KEY?.trim()) {
       attempts.push(() => synthesizeDeepgram(text, tone));
+    }
+    if (piperReady) {
+      attempts.push(() => synthesizePiperLocal(text));
     }
     attempts.push(() => synthesizeEdgeWithRetry(text, tone));
   }

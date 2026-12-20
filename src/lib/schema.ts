@@ -34,6 +34,7 @@ export const ResolvedTtsProviderSchema = z.enum([
   "elevenlabs",
   "deepgram",
   "edge_tts",
+  "piper_local",
   "none",
 ]);
 export type ResolvedTtsProvider = z.infer<typeof ResolvedTtsProviderSchema>;
