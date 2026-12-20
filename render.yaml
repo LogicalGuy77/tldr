@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: tldr-explainer
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MANIM_QUALITY
+        value: m
+      - key: MANIM_CONCURRENCY
+        value: "2"
+      - key: FIREWORKS_API_KEY
+        sync: false
+      - key: GITHUB_TOKEN
+        sync: false

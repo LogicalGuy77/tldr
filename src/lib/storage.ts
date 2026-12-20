@@ -59,7 +59,30 @@ export async function getCachedPlan(cacheKey: string): Promise<VideoPlan | null>
   return getProjectPlan(projectId);
 }
 
-export async function listRecentPlans(limit = 10): Promise<VideoPlan[]> {
+export async function deleteProjectPlan(projectId: string): Promise<boolean> {
+  const safeId = projectId.replace(/[^a-zA-Z0-9_-]/g, "");
+  if (!safeId) return false;
+  const dir = getProjectDir(safeId);
+  try {
+    await fs.rm(dir, { recursive: true, force: true });
+    const index = await readCacheIndex();
+    let changed = false;
+    for (const [k, v] of Object.entries(index)) {
+      if (v === safeId) {
+        delete index[k];
+        changed = true;
+      }
+    }
+    if (changed) {
+      await writeCacheIndex(index);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function listRecentPlans(limit = 24): Promise<VideoPlan[]> {
   try {
     await ensureDirs();
     const entries = await fs.readdir(PROJECTS_DIR, { withFileTypes: true });

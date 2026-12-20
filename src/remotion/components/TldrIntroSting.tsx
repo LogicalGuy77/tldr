@@ -21,17 +21,18 @@ export const TldrIntroSting: React.FC<TldrIntroStingProps> = ({ repoFullName }) 
   );
 
   const logoSpring = spring({
-    frame: Math.max(0, frame - 4),
+    frame,
     fps,
     config: { damping: 18, stiffness: 110 },
   });
-
-  const ringProgress = easeOutCubic(clamp01(frame / Math.round(fps * 0.85)));
-  const underlineProgress = easeOutCubic(clamp01((frame - 12) / Math.round(fps * 0.55)));
-  const repoOpacity = interpolate(frame, [18, 34], [0, 0.78], {
+  // Keep frame 0 crisp as a poster thumbnail when paused at 0:00
+  const logoOpacity = Math.max(0.88, logoSpring);
+  const ringProgress = Math.max(0.32, easeOutCubic(clamp01(frame / Math.round(fps * 0.85))));
+  const underlineProgress = Math.max(0.45, easeOutCubic(clamp01((frame - 6) / Math.round(fps * 0.55))));
+  const repoOpacity = Math.max(0.55, interpolate(frame, [10, 28], [0.55, 0.82], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
-  });
+  }));
 
   const letterSpacingEm = interpolate(logoSpring, [0, 1], [0.46, 0.24]);
   const ringRotateDeg = interpolate(frame, [0, durationInFrames], [-22, 14]);
@@ -110,8 +111,8 @@ export const TldrIntroSting: React.FC<TldrIntroStingProps> = ({ repoFullName }) 
           display: "flex",
           flexDirection: "column",
           alignItems: "center",
-          transform: `translateY(${(1 - logoSpring) * 14 - 28}px) scale(${0.92 + logoSpring * 0.08})`,
-          opacity: logoSpring,
+          transform: `translateY(${(1 - logoSpring) * 10 - 28}px) scale(${0.95 + logoSpring * 0.05})`,
+          opacity: logoOpacity,
         }}
       >
         <div
