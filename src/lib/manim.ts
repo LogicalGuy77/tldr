@@ -16,21 +16,34 @@ const MANIM_ELIGIBLE_ACT_TYPES = new Set(["hook", "use_cases", "insight", "recap
 
 type ManimBackend = "native" | "docker" | "none";
 
-let cachedBackend: ManimBackend | null = null;
+let cachedBackend: Exclude<ManimBackend, "none"> | null = null;
+let resolvedManimBin = "manim";
 
 export async function detectManimBackend(): Promise<ManimBackend> {
   if (cachedBackend) return cachedBackend;
 
-  // 1. Prefer native `manim` CLI (production Docker container / Linux / local Python — fastest, zero container overhead)
+  // 1. Fast direct check for manimcommunity/manim:stable venv binary (instant, immune to cold-start timeout)
+  const venvManim = "/opt/venv/bin/manim";
   try {
-    await execFileAsync("manim", ["--version"], { timeout: 6000 });
+    await fs.access(venvManim);
+    resolvedManimBin = venvManim;
+    cachedBackend = "native";
+    return cachedBackend;
+  } catch {
+    // Not in /opt/venv/bin — check PATH
+  }
+
+  // 2. Check `manim` on PATH with generous cold-start timeout (do NOT cache "none")
+  try {
+    await execFileAsync("manim", ["--version"], { timeout: 20_000 });
+    resolvedManimBin = "manim";
     cachedBackend = "native";
     return cachedBackend;
   } catch {
     // Fall through to Docker check
   }
 
-  // 2. Local dev fallback: Docker `manimcommunity/manim:stable`
+  // 3. Local dev fallback: Docker `manimcommunity/manim:stable`
   try {
     await execFileAsync("docker", ["image", "inspect", MANIM_DOCKER_IMAGE], {
       timeout: 8000,
@@ -38,8 +51,7 @@ export async function detectManimBackend(): Promise<ManimBackend> {
     cachedBackend = "docker";
     return cachedBackend;
   } catch {
-    cachedBackend = "none";
-    return cachedBackend;
+    return "none";
   }
 }
 
@@ -241,7 +253,7 @@ async function runManimRender(
     const { stderr } =
       backend === "native"
         ? await execFileAsync(
-            "manim",
+            resolvedManimBin,
             [
               qualityFlag,
               "--fps",
@@ -254,7 +266,11 @@ async function runManimRender(
             ],
             {
               cwd: absManimDir,
-              env: { ...process.env, PYTHONPATH: absManimDir },
+              env: {
+                ...process.env,
+                PYTHONPATH: absManimDir,
+                PATH: `/opt/venv/bin:${process.env.PATH ?? ""}`,
+              },
               timeout: 240_000,
               maxBuffer: 10 * 1024 * 1024,
             }
