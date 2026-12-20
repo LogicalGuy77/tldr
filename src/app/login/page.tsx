@@ -76,7 +76,7 @@ function LoginForm() {
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Harshit"
+                placeholder="Your name"
                 className="w-full rounded-xl border-2 border-ink/25 bg-paper/60 py-2.5 pl-10 pr-4 text-sm text-ink placeholder-soft/70 focus:border-ink focus:bg-white focus:outline-none"
               />
             </div>
