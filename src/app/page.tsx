@@ -297,8 +297,22 @@ export default function LandingPage() {
 
       <footer className="border-t-2 border-ink/15 py-8">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-6 font-space text-xs text-soft sm:flex-row">
-          <div className="font-display text-base font-extrabold text-ink">
-            tldr<span className="text-pink">;</span>
+          <div className="flex items-center gap-3">
+            <span className="font-display text-base font-extrabold text-ink">
+              tldr<span className="text-pink">;</span>
+            </span>
+            <span className="text-ink/25">·</span>
+            <span>
+              Made by{" "}
+              <a
+                href="https://x.com/HarshitNay80531"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-bold text-ink underline decoration-pink decoration-2 underline-offset-2 transition hover:text-berry"
+              >
+                Harshit
+              </a>
+            </span>
           </div>
           <div className="flex items-center gap-6 font-bold">
             <Link href="/create" className="hover:text-ink">
