@@ -44,13 +44,13 @@ RUN npm run build
 RUN mkdir -p /app/data/projects /tmp/remotion-cache \
     && chmod -R 777 /app/data /tmp/remotion-cache
 
-# Hugging Face Spaces default port is 7860; full 1080p Manim quality enabled on 16GB RAM
+# Railway automatically injects PORT at runtime; default to 3000
 ENV NODE_ENV=production
-ENV PORT=7860
+ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
 ENV MANIM_QUALITY=h
 ENV MANIM_CONCURRENCY=2
 
-EXPOSE 7860
+EXPOSE 3000
 
 CMD ["npm", "run", "start"]
