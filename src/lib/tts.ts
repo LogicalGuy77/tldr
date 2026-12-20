@@ -18,7 +18,7 @@ const PIPER_BIN = process.env.PIPER_BIN?.trim() || "/opt/piper/piper";
 const PIPER_MODEL =
   process.env.PIPER_MODEL?.trim() || "/opt/piper/voices/en_US-ryan-medium.onnx";
 
-async function isPiperAvailable(): Promise<boolean> {
+export async function isPiperAvailable(): Promise<boolean> {
   try {
     await fs.access(PIPER_BIN);
     await fs.access(PIPER_MODEL);
@@ -28,18 +28,57 @@ async function isPiperAvailable(): Promise<boolean> {
   }
 }
 
+export async function diagnosePiper(): Promise<{
+  available: boolean;
+  versionOrError: string;
+}> {
+  const available = await isPiperAvailable();
+  if (!available) {
+    return { available: false, versionOrError: `Missing ${PIPER_BIN} or ${PIPER_MODEL}` };
+  }
+  try {
+    const piperDir = path.dirname(PIPER_BIN);
+    const { stdout, stderr } = await execFileAsync(PIPER_BIN, ["--version"], {
+      cwd: piperDir,
+      env: {
+        ...process.env,
+        LD_LIBRARY_PATH: `${piperDir}${process.env.LD_LIBRARY_PATH ? `:${process.env.LD_LIBRARY_PATH}` : ""}`,
+      },
+      timeout: 8000,
+    });
+    return {
+      available: true,
+      versionOrError: (stdout || stderr || "ok").trim().slice(0, 120),
+    };
+  } catch (err) {
+    const e = err as { stderr?: string; message?: string };
+    return {
+      available: false,
+      versionOrError: (e.stderr || e.message || "piper failed").trim().slice(0, 220),
+    };
+  }
+}
+
 async function synthesizePiperLocal(text: string): Promise<SynthesisResult> {
   const id = crypto.randomBytes(6).toString("hex");
   const wavPath = path.join(os.tmpdir(), `tldr-tts-${id}.wav`);
   const mp3Path = path.join(os.tmpdir(), `tldr-tts-${id}.mp3`);
+  const piperDir = path.dirname(PIPER_BIN);
 
   try {
-    // Run standalone Piper neural TTS (length_scale 1.06 = calm teacher cadence)
+    // Run standalone Piper neural TTS with LD_LIBRARY_PATH pointing to bundled ONNX/espeak libs
     await new Promise<void>((resolve, reject) => {
       const child = spawn(
         PIPER_BIN,
         ["--model", PIPER_MODEL, "--length_scale", "1.06", "--output_file", wavPath],
-        { stdio: ["pipe", "ignore", "pipe"] }
+        {
+          cwd: piperDir,
+          env: {
+            ...process.env,
+            LD_LIBRARY_PATH: `${piperDir}${process.env.LD_LIBRARY_PATH ? `:${process.env.LD_LIBRARY_PATH}` : ""}`,
+          },
+          stdio: ["pipe", "ignore", "pipe"],
+        }
       );
       let errBuf = "";
       child.stderr.on("data", (d: Buffer) => {
@@ -467,52 +506,54 @@ export async function synthesizeNarration(
     throw new Error("Cannot synthesize empty narration text.");
   }
 
-  const attempts: Array<() => Promise<SynthesisResult>> = [];
+  const attempts: Array<{ name: string; run: () => Promise<SynthesisResult> }> = [];
 
   const piperReady = await isPiperAvailable();
 
   if (choice === "elevenlabs") {
     attempts.push(
-      () => synthesizeElevenLabs(text, tone),
-      () => synthesizeDeepgram(text, tone),
-      ...(piperReady ? [() => synthesizePiperLocal(text)] : []),
-      () => synthesizeEdgeWithRetry(text, tone)
+      { name: "elevenlabs", run: () => synthesizeElevenLabs(text, tone) },
+      { name: "deepgram", run: () => synthesizeDeepgram(text, tone) },
+      ...(piperReady ? [{ name: "piper_local", run: () => synthesizePiperLocal(text) }] : []),
+      { name: "edge_tts", run: () => synthesizeEdgeWithRetry(text, tone) }
     );
   } else if (choice === "deepgram") {
     attempts.push(
-      () => synthesizeDeepgram(text, tone),
-      ...(piperReady ? [() => synthesizePiperLocal(text)] : []),
-      () => synthesizeEdgeWithRetry(text, tone)
+      { name: "deepgram", run: () => synthesizeDeepgram(text, tone) },
+      ...(piperReady ? [{ name: "piper_local", run: () => synthesizePiperLocal(text) }] : []),
+      { name: "edge_tts", run: () => synthesizeEdgeWithRetry(text, tone) }
     );
   } else if (choice === "edge_tts") {
     attempts.push(
-      () => synthesizeEdgeWithRetry(text, tone),
-      ...(piperReady ? [() => synthesizePiperLocal(text)] : [])
+      { name: "edge_tts", run: () => synthesizeEdgeWithRetry(text, tone) },
+      ...(piperReady ? [{ name: "piper_local", run: () => synthesizePiperLocal(text) }] : [])
     );
   } else {
     // "auto": ElevenLabs (if key) -> Deepgram (if key) -> Self-hosted Piper Neural (in cloud Docker) -> Edge TTS (local)
     if (process.env.ELEVENLABS_API_KEY?.trim()) {
-      attempts.push(() => synthesizeElevenLabs(text, tone));
+      attempts.push({ name: "elevenlabs", run: () => synthesizeElevenLabs(text, tone) });
     }
     if (process.env.DEEPGRAM_API_KEY?.trim()) {
-      attempts.push(() => synthesizeDeepgram(text, tone));
+      attempts.push({ name: "deepgram", run: () => synthesizeDeepgram(text, tone) });
     }
     if (piperReady) {
-      attempts.push(() => synthesizePiperLocal(text));
+      attempts.push({ name: "piper_local", run: () => synthesizePiperLocal(text) });
     }
-    attempts.push(() => synthesizeEdgeWithRetry(text, tone));
+    attempts.push({ name: "edge_tts", run: () => synthesizeEdgeWithRetry(text, tone) });
   }
 
-  let lastError: unknown;
-  for (const run of attempts) {
+  const errors: string[] = [];
+  for (const attempt of attempts) {
     try {
-      return await run();
+      return await attempt.run();
     } catch (err) {
-      lastError = err;
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error(`[TTS:${attempt.name}] failed:`, msg);
+      errors.push(`${attempt.name}: ${msg}`);
     }
   }
 
-  throw lastError instanceof Error
-    ? lastError
-    : new Error("All TTS providers failed to synthesize audio.");
+  throw new Error(
+    `All TTS providers failed (piperReady=${piperReady}) -> ${errors.join(" | ")}`
+  );
 }
