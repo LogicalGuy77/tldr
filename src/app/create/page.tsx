@@ -98,9 +98,9 @@ function CreateStudioContent() {
     let active = true;
     fetch("/api/auth")
       .then((r) => (r.ok ? r.json() : { user: null }))
-      .then((data: { user?: unknown }) => {
+      .then((data: { user?: { role?: string } | null }) => {
         if (!active) return;
-        if (!data.user) {
+        if (!data.user || data.user.role !== "member") {
           const qs = searchParams.toString();
           const nextPath = qs ? `/create?${qs}` : "/create";
           router.replace(`/login?next=${encodeURIComponent(nextPath)}`);

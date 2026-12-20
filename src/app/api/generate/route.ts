@@ -24,9 +24,9 @@ const GenerateRequestSchema = z.object({
 
 export async function POST(req: NextRequest) {
   const session = await getServerSession();
-  if (!session) {
+  if (!session || session.role !== "member") {
     return Response.json(
-      { error: "Please sign in to generate videos." },
+      { error: "Please sign in with your email to generate videos." },
       { status: 401 }
     );
   }

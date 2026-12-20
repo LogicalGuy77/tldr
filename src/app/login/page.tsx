@@ -55,7 +55,7 @@ function LoginForm() {
             Sign in to your studio
           </h1>
           <p className="mt-1.5 text-sm text-soft">
-            Save generated videos and edit narration in Director’s Cut.
+            Sign in with your email to generate new explainer videos. All existing videos are free to watch without signing in.
           </p>
         </div>
 
@@ -121,15 +121,13 @@ function LoginForm() {
           <div className="h-0.5 flex-1 bg-ink/15" />
         </div>
 
-        <button
-          type="button"
-          disabled={loading}
-          onClick={() => void submitAuth({ guest: true })}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-xl border-2 border-ink bg-paper px-4 py-2.5 font-space text-xs font-bold text-ink transition hover:bg-[#ffb3db]/40 disabled:opacity-50"
+        <Link
+          href="/library"
+          className="inline-flex w-full items-center justify-center gap-2 rounded-xl border-2 border-ink bg-paper px-4 py-2.5 font-space text-xs font-bold text-ink transition hover:bg-[#ffb3db]/40"
         >
           <Sparkles className="h-4 w-4 text-berry" />
-          Continue as guest reviewer
-        </button>
+          Continue as guest (watch library only)
+        </Link>
 
         <p className="mt-6 text-center text-xs text-soft">
           Just browsing?{" "}
