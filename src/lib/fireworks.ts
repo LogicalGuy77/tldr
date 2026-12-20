@@ -677,6 +677,37 @@ function estimateInitialTimeline(director: DirectorPass): {
   };
 }
 
+// Global single-concurrency generation queue so concurrent requests never OOM Railway CPU/RAM
+const genQueueState = globalThis as unknown as {
+  __tldrGenActive?: boolean;
+  __tldrGenWaiters?: Array<() => void>;
+};
+
+async function acquireGenerationSlot(
+  onQueued: (position: number) => void
+): Promise<() => void> {
+  const waiters = (genQueueState.__tldrGenWaiters ??= []);
+  if (genQueueState.__tldrGenActive) {
+    const position = waiters.length + 1;
+    onQueued(position);
+    await new Promise<void>((resolve) => {
+      waiters.push(resolve);
+    });
+  }
+  genQueueState.__tldrGenActive = true;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    const next = waiters.shift();
+    if (next) {
+      next();
+    } else {
+      genQueueState.__tldrGenActive = false;
+    }
+  };
+}
+
 export async function generateVideoPlan(options: GeneratePlanOptions): Promise<VideoPlan> {
   const pipelineStartedAt = Date.now();
   const emit = options.onProgress ?? (() => {});
@@ -705,6 +736,31 @@ export async function generateVideoPlan(options: GeneratePlanOptions): Promise<V
       return cached;
     }
   }
+
+  // Acquire exclusive generation slot (prevents OOM under concurrent load)
+  const releaseSlot = await acquireGenerationSlot((pos) => {
+    emit({
+      stage: "cartographer",
+      label: `Queued (#${pos} in line) — waiting for active video render to finish…`,
+      detail: "Single-concurrency protection active for stable 1080p Manim rendering",
+    });
+  });
+
+  try {
+    // Re-check cache after acquiring slot (deduplicates concurrent requests for the same repo)
+    if (!options.forceRefresh) {
+      const postQueueCached = await getCachedPlan(cacheKey);
+      if (postQueueCached && (options.skipAudio || postQueueCached.audio)) {
+        emit({
+          stage: "cache_hit",
+          label: "Loaded verified audio-synced plan from instant cache",
+          detail: `${repo.ref.owner}/${repo.ref.repo} (${postQueueCached.telemetry.overallTokPerSec} tok/s cached)`,
+          elapsedMs: Date.now() - pipelineStartedAt,
+          plan: postQueueCached,
+        });
+        return postQueueCached;
+      }
+    }
 
   emit({
     stage: "cartographer",
@@ -937,4 +993,7 @@ export async function generateVideoPlan(options: GeneratePlanOptions): Promise<V
   });
 
   return finalPlan;
+  } finally {
+    releaseSlot();
+  }
 }
