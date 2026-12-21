@@ -3,6 +3,10 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { getProjectDir } from "@/lib/storage";
+import {
+  getPublicObjectUrl,
+  isSupabaseStorageConfigured,
+} from "@/lib/supabase-storage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -45,6 +49,14 @@ export async function GET(
 
   const filePath = await resolveMediaPath(projectId, safeFile);
   if (!filePath) {
+    if (isSupabaseStorageConfigured()) {
+      const subDir = safeFile.toLowerCase().endsWith(".mp4") ? "video" : "audio";
+      const safeId = projectId.replace(/[^a-zA-Z0-9_-]/g, "");
+      const remoteUrl = getPublicObjectUrl(`projects/${safeId}/${subDir}/${safeFile}`);
+      if (remoteUrl) {
+        return Response.redirect(remoteUrl, 302);
+      }
+    }
     return new Response("Media not found", { status: 404 });
   }
 

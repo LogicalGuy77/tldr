@@ -4,6 +4,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import type { Act, VideoPlan } from "./schema";
 import { getProjectDir } from "./storage";
+import { uploadFileFromDisk } from "./supabase-storage";
 
 const execFileAsync = promisify(execFile);
 
@@ -359,6 +360,11 @@ export async function generateManimClipForAct(
     if (res.ok && res.mp4Path) {
       const destPath = path.join(videoDir, outputMp4Name);
       await fs.copyFile(res.mp4Path, destPath);
+      await uploadFileFromDisk(
+        `projects/${plan.id}/video/${outputMp4Name}`,
+        destPath,
+        "video/mp4"
+      );
       onStatus?.(`Manim clip ready for "${act.title}"!`);
       return `/api/media/${plan.id}/${outputMp4Name}`;
     }

@@ -11,6 +11,7 @@ import {
   type WordTiming,
 } from "./schema";
 import { getProjectDir, saveProjectPlan } from "./storage";
+import { uploadObject } from "./supabase-storage";
 import { synthesizeNarration, type SynthesisResult } from "./tts";
 
 const ACT_BREATH_FRAMES = Math.round(0.9 * VIDEO_FPS); // 0.9s calm contemplative pause between acts
@@ -286,6 +287,11 @@ export async function synthesizeAndSyncPlanAudio(
       const synth = await synthesizeNarration(fullActText, plan.tone, ttsChoice);
       const filename = `${act.id}.mp3`;
       await fs.writeFile(path.join(audioDir, filename), synth.audioBuffer);
+      await uploadObject(
+        `projects/${plan.id}/audio/${filename}`,
+        synth.audioBuffer,
+        "audio/mpeg"
+      );
       results[idx] = { act, synth };
     }
   };
@@ -376,6 +382,11 @@ export async function resyncSingleActAudio(
       const synth = await synthesizeNarration(fullActText, plan.tone, ttsChoice);
       const versionedFile = `${act.id}-${Date.now()}.mp3`;
       await fs.writeFile(path.join(audioDir, versionedFile), synth.audioBuffer);
+      await uploadObject(
+        `projects/${plan.id}/audio/${versionedFile}`,
+        synth.audioBuffer,
+        "audio/mpeg"
+      );
 
       const aligned = alignBeatsToAudio(
         patchedBeats,

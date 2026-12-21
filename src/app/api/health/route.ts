@@ -1,5 +1,6 @@
 import { detectManimBackend } from "@/lib/manim";
 import { listRecentPlans } from "@/lib/storage";
+import { isSupabaseStorageConfigured } from "@/lib/supabase-storage";
 import { diagnoseKokoro, diagnosePiper } from "@/lib/tts";
 
 export const runtime = "nodejs";
@@ -19,6 +20,7 @@ export async function GET() {
     manimBackend,
     kokoro,
     piper,
+    supabaseStorage: isSupabaseStorageConfigured(),
     cachedProjects: plans.length,
     hasFireworksKey: Boolean(process.env.FIREWORKS_API_KEY?.trim()),
     uptimeSec: Math.round(process.uptime()),
