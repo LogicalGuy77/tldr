@@ -1,3 +1,4 @@
+import { getServerSession } from "@/lib/auth";
 import { deleteProjectPlan, getProjectPlan } from "@/lib/storage";
 
 export const runtime = "nodejs";
@@ -19,6 +20,13 @@ export async function DELETE(
   _req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
+  const session = await getServerSession();
+  if (!session || session.role !== "member") {
+    return Response.json(
+      { error: "Please sign in with your email to delete videos." },
+      { status: 401 }
+    );
+  }
   const { id } = await context.params;
   const ok = await deleteProjectPlan(id);
   if (!ok) {

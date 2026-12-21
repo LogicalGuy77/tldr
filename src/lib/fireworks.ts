@@ -841,7 +841,7 @@ export async function generateVideoPlan(options: GeneratePlanOptions): Promise<V
 
   emit({
     stage: "director_pass",
-    label: `6-Act storyboard choreographed (${pass2Res.data.acts.reduce((a, b) => a + b.beats.length, 0)} beats)`,
+    label: `7-Chapter storyboard choreographed (${pass2Res.data.acts.reduce((a, b) => a + b.beats.length, 0)} beats)`,
     detail: `Routed -> ${pass2Res.servedModel}`,
     model: pass2Res.servedModel,
     tokPerSec: pass2Res.tokPerSec,
@@ -851,7 +851,7 @@ export async function generateVideoPlan(options: GeneratePlanOptions): Promise<V
   // Stage 2D: Dagre Hierarchical Auto-Layout + Timeline Assembly
   emit({
     stage: "layout_assembly",
-    label: "Computing collision-free Dagre layout & timeline contract",
+    label: "Computing 2-row architecture layout & timeline contract",
   });
 
   const laidOut = computeArchitectureLayout(grounded.nodes, grounded.edges);

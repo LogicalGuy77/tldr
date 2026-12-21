@@ -6,5 +6,5 @@ node_modules
 !.env.example
 data/projects/*/manim/media
 data/projects/*/export.mp4
-scripts/
+remotion-bundle
 *.log

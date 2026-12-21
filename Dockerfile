@@ -49,9 +49,10 @@ RUN npm ci
 # Copy application source
 COPY . .
 
-# Build Next.js production bundle
+# Build Next.js production bundle + pre-build Remotion bundle & headless Chromium
+# (Pre-bundling eliminates +500MB Webpack RAM spikes during live MP4 exports!)
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN npm run build
+RUN npm run build && node scripts/bundle-remotion.mjs
 
 # Ensure runtime writable directories for Hugging Face Spaces non-root user (UID 1000)
 RUN mkdir -p /app/data/projects /tmp/remotion-cache \

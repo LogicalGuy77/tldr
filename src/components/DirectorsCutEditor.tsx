@@ -152,10 +152,10 @@ export const DirectorsCutEditor: React.FC<DirectorsCutEditorProps> = ({
             value={ttsProvider}
             onChange={setTtsProvider}
             options={[
-              { value: "auto", label: "Voice: Auto Cascade" },
-              { value: "edge_tts", label: "Voice: Edge Neural ($0)" },
+              { value: "auto", label: "Voice: Auto (Deepgram Aura-2)" },
               { value: "deepgram", label: "Voice: Deepgram Aura-2" },
               { value: "elevenlabs", label: "Voice: ElevenLabs Studio" },
+              { value: "edge_tts", label: "Voice: Edge Neural (Local)" },
             ]}
           />
           {statusMsg && (

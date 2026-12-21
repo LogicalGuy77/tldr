@@ -96,18 +96,40 @@ export const CinemaPlayer: React.FC<CinemaPlayerProps> = ({
     ) {
       return;
     }
+    let consecutiveErrors = 0;
     const timer = setInterval(async () => {
       try {
         const res = await fetch(
-          `/api/projects/${encodeURIComponent(plan.id)}/export`
+          `/api/projects/${encodeURIComponent(plan.id)}/export`,
+          { cache: "no-store" }
         );
-        if (!res.ok) return;
+        if (!res.ok) {
+          consecutiveErrors += 1;
+          if (consecutiveErrors >= 4) {
+            setExportState({
+              status: "error",
+              progress: 0,
+              message: "Export interrupted",
+              error: `Server returned HTTP ${res.status} while rendering — please try exporting again.`,
+            });
+          }
+          return;
+        }
+        consecutiveErrors = 0;
         const data = (await res.json()) as ExportState;
         setExportState(data);
       } catch {
-        // ignore transient network blip
+        consecutiveErrors += 1;
+        if (consecutiveErrors >= 5) {
+          setExportState({
+            status: "error",
+            progress: 0,
+            message: "Export interrupted",
+            error: "Lost connection to render server — please try again.",
+          });
+        }
       }
-    }, 1400);
+    }, 1800);
     return () => clearInterval(timer);
   }, [exportState.status, plan.id]);
 
@@ -126,8 +148,12 @@ export const CinemaPlayer: React.FC<CinemaPlayerProps> = ({
         `/api/projects/${encodeURIComponent(plan.id)}/export`,
         { method: "POST" }
       );
-      if (!res.ok) throw new Error("Failed to start MP4 export");
-      const data = (await res.json()) as ExportState;
+      const data = (await res.json().catch(() => ({}))) as ExportState & {
+        error?: string;
+      };
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to start MP4 export");
+      }
       setExportState(data);
     } catch (err) {
       setExportState({
@@ -157,6 +183,8 @@ export const CinemaPlayer: React.FC<CinemaPlayerProps> = ({
     }
   }
 
+  const introFrames = Math.round(plan.fps * INTRO_STING_SEC);
+
   function jumpToSpotlight(spot: VerifiedCodeSpotlight) {
     setInspectedSpotlight(spot);
     setInspectedNode(
@@ -169,7 +197,7 @@ export const CinemaPlayer: React.FC<CinemaPlayerProps> = ({
           b.action.kind === "spotlight_code" &&
           b.action.spotlightId === spot.id
       );
-      seekToFrame(codeAct.startFrame + (beat?.startFrame ?? 0), true);
+      seekToFrame(introFrames + codeAct.startFrame + (beat?.startFrame ?? 0), true);
     }
   }
 
@@ -188,13 +216,13 @@ export const CinemaPlayer: React.FC<CinemaPlayerProps> = ({
           b.action.kind === "send_packet" && b.action.hopId === matchingHop.id
       );
       if (beat) {
-        seekToFrame(flowAct.startFrame + beat.startFrame, false);
+        seekToFrame(introFrames + flowAct.startFrame + beat.startFrame, false);
         return;
       }
     }
     const archAct = plan.acts.find((a) => a.type === "architecture");
     if (archAct) {
-      seekToFrame(archAct.startFrame, false);
+      seekToFrame(introFrames + archAct.startFrame, false);
     }
   }
 
@@ -240,7 +268,7 @@ export const CinemaPlayer: React.FC<CinemaPlayerProps> = ({
           </span>
           <span className="hidden font-space text-xs text-soft sm:inline">
             ⚡ {plan.telemetry.overallTokPerSec} tok/s ·{" "}
-            {Math.round(plan.totalDurationInFrames / plan.fps)}s
+            {Math.round(plan.totalDurationInFrames / plan.fps + INTRO_STING_SEC)}s
           </span>
         </div>
 
@@ -456,7 +484,10 @@ export const CinemaPlayer: React.FC<CinemaPlayerProps> = ({
             onPlanChange?.(updated);
             const targetAct = updated.acts.find((a) => a.id === jumpToActId);
             if (targetAct) {
-              setTimeout(() => seekToFrame(targetAct.startFrame, true), 150);
+              setTimeout(
+                () => seekToFrame(introFrames + targetAct.startFrame, true),
+                150
+              );
             }
           }}
         />

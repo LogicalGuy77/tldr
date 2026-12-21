@@ -2,6 +2,13 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import type { VideoPlan } from "./schema";
 import { getProjectDir, getProjectPlan } from "./storage";
+import {
+  deleteObjects,
+  getPublicObjectUrl,
+  isSupabaseStorageConfigured,
+  objectExists,
+  uploadFileFromDisk,
+} from "./supabase-storage";
 
 export interface ExportJobStatus {
   projectId: string;
@@ -19,19 +26,31 @@ interface PendingJob {
   mediaBaseUrl: string;
 }
 
-// Persist queue & bundle cache across Next.js dev HMR reloads via globalThis
 const globalState = globalThis as unknown as {
-  __codeplaneExportJobs?: Map<string, ExportJobStatus>;
-  __codeplaneExportQueue?: PendingJob[];
-  __codeplaneExportRunning?: boolean;
-  __codeplaneBundleUrl?: string;
+  __tldrExportJobs?: Map<string, ExportJobStatus>;
+  __tldrExportQueue?: PendingJob[];
+  __tldrExportRunning?: boolean;
+  __tldrBundleUrl?: string;
 };
 
-const jobs = (globalState.__codeplaneExportJobs ??= new Map<string, ExportJobStatus>());
-const queue = (globalState.__codeplaneExportQueue ??= []);
+const jobs = (globalState.__tldrExportJobs ??= new Map<string, ExportJobStatus>());
+const queue = (globalState.__tldrExportQueue ??= []);
 
 export function getExportFilePath(projectId: string): string {
   return path.join(getProjectDir(projectId), "export.mp4");
+}
+
+export function getRemoteExportObjectPath(projectId: string): string {
+  const safeId = projectId.replace(/[^a-zA-Z0-9_-]/g, "");
+  return `projects/${safeId}/export.mp4`;
+}
+
+export async function invalidateCachedExport(projectId: string): Promise<void> {
+  jobs.delete(projectId);
+  await fs.rm(getExportFilePath(projectId), { force: true }).catch(() => {});
+  if (isSupabaseStorageConfigured()) {
+    await deleteObjects([getRemoteExportObjectPath(projectId)]);
+  }
 }
 
 function setJob(projectId: string, patch: Partial<ExportJobStatus>): ExportJobStatus {
@@ -51,10 +70,6 @@ function setJob(projectId: string, patch: Partial<ExportJobStatus>): ExportJobSt
   return next;
 }
 
-/**
- * Downscale a 60fps VideoPlan cleanly to 30fps for 2x faster, OOM-safe MP4 rendering
- * while preserving exact real-world audio/beat timing.
- */
 function scalePlanTo30Fps(plan: VideoPlan): VideoPlan {
   if (plan.fps === 30) return plan;
   const ratio = 30 / plan.fps;
@@ -84,7 +99,12 @@ function scalePlanTo30Fps(plan: VideoPlan): VideoPlan {
 
 export async function getExportStatus(projectId: string): Promise<ExportJobStatus> {
   const existing = jobs.get(projectId);
-  if (existing && (existing.status === "queued" || existing.status === "bundling" || existing.status === "rendering")) {
+  if (
+    existing &&
+    (existing.status === "queued" ||
+      existing.status === "bundling" ||
+      existing.status === "rendering")
+  ) {
     return existing;
   }
 
@@ -101,7 +121,19 @@ export async function getExportStatus(projectId: string): Promise<ExportJobStatu
       });
     }
   } catch {
-    // No cached MP4 yet
+    // Check Supabase Storage for persisted export
+    if (isSupabaseStorageConfigured()) {
+      const existsRemote = await objectExists(getRemoteExportObjectPath(projectId));
+      if (existsRemote) {
+        return setJob(projectId, {
+          status: "ready",
+          progress: 100,
+          message: "MP4 ready for download",
+          downloadUrl: `/api/projects/${encodeURIComponent(projectId)}/export?download=1`,
+          error: undefined,
+        });
+      }
+    }
   }
 
   return (
@@ -116,12 +148,21 @@ export async function getExportStatus(projectId: string): Promise<ExportJobStatu
 }
 
 async function ensureRemotionBundle(): Promise<string> {
-  if (globalState.__codeplaneBundleUrl) {
+  // 1. Prefer Docker pre-built bundle (ZERO Webpack RAM overhead at runtime!)
+  const prebuiltDir = path.join(process.cwd(), "remotion-bundle");
+  try {
+    await fs.access(path.join(prebuiltDir, "index.html"));
+    return prebuiltDir;
+  } catch {
+    // Not prebuilt (e.g. local dev) — bundle once and cache
+  }
+
+  if (globalState.__tldrBundleUrl) {
     try {
-      await fs.access(globalState.__codeplaneBundleUrl);
-      return globalState.__codeplaneBundleUrl;
+      await fs.access(globalState.__tldrBundleUrl);
+      return globalState.__tldrBundleUrl;
     } catch {
-      globalState.__codeplaneBundleUrl = undefined;
+      globalState.__tldrBundleUrl = undefined;
     }
   }
 
@@ -142,13 +183,13 @@ async function ensureRemotionBundle(): Promise<string> {
     }),
   });
 
-  globalState.__codeplaneBundleUrl = serveUrl;
+  globalState.__tldrBundleUrl = serveUrl;
   return serveUrl;
 }
 
 async function processQueue(): Promise<void> {
-  if (globalState.__codeplaneExportRunning) return;
-  globalState.__codeplaneExportRunning = true;
+  if (globalState.__tldrExportRunning) return;
+  globalState.__tldrExportRunning = true;
 
   try {
     while (queue.length > 0) {
@@ -170,7 +211,7 @@ async function processQueue(): Promise<void> {
         setJob(projectId, {
           status: "bundling",
           progress: 5,
-          message: "Preparing Remotion cinema bundle...",
+          message: "Preparing cinema renderer...",
           error: undefined,
         });
 
@@ -198,28 +239,42 @@ async function processQueue(): Promise<void> {
         setJob(projectId, {
           status: "rendering",
           progress: 10,
-          message: `Rendering ${plan30.totalDurationInFrames} frames at 30fps...`,
+          message: `Rendering ${composition.durationInFrames} frames at 720p30...`,
         });
 
+        // Memory-safe settings tuned for cloud containers (concurrency: 1, 720p, capped video cache)
         await renderMedia({
           composition,
           serveUrl,
           codec: "h264",
           outputLocation,
           inputProps,
-          scale: 0.75, // Crisp 1440x810 HD render — ~2x faster & OOM-safe!
-          concurrency: 2,
+          scale: 0.6667, // Crisp 1280x720 HD — matches Manim 720p30 1:1 & OOM-safe
+          concurrency: 1,
+          offthreadVideoCacheSizeInBytes: 32 * 1024 * 1024,
+          chromiumOptions: {
+            disableWebSecurity: true,
+            gl: "swangle",
+          },
           onProgress: ({ progress }) => {
             const pct = Math.min(99, Math.max(10, Math.round(10 + progress * 89)));
             setJob(projectId, {
               status: "rendering",
               progress: pct,
-              message: `Encoding 3b1b video (${pct}%)...`,
+              message: `Encoding tldr; video (${pct}%)...`,
             });
           },
         });
 
         const stat = await fs.stat(outputLocation);
+        if (isSupabaseStorageConfigured()) {
+          await uploadFileFromDisk(
+            getRemoteExportObjectPath(projectId),
+            outputLocation,
+            "video/mp4"
+          );
+        }
+
         setJob(projectId, {
           status: "ready",
           progress: 100,
@@ -228,6 +283,7 @@ async function processQueue(): Promise<void> {
           sizeBytes: stat.size,
         });
       } catch (err) {
+        console.error(`[Export:${projectId}] failed:`, err);
         setJob(projectId, {
           status: "error",
           progress: 0,
@@ -237,7 +293,7 @@ async function processQueue(): Promise<void> {
       }
     }
   } finally {
-    globalState.__codeplaneExportRunning = false;
+    globalState.__tldrExportRunning = false;
   }
 }
 
@@ -257,13 +313,16 @@ export async function enqueueMp4Export(
       return current;
     }
   } else {
-    await fs.rm(getExportFilePath(projectId), { force: true }).catch(() => {});
+    await invalidateCachedExport(projectId);
   }
 
   const queued = setJob(projectId, {
     status: "queued",
     progress: 2,
-    message: queue.length > 0 ? `Queued (#${queue.length + 1} in render queue)...` : "Starting MP4 render...",
+    message:
+      queue.length > 0
+        ? `Queued (#${queue.length + 1} in render queue)...`
+        : "Starting MP4 render...",
     error: undefined,
   });
 
@@ -273,4 +332,8 @@ export async function enqueueMp4Export(
 
   void processQueue();
   return queued;
+}
+
+export function getRemoteExportPublicUrl(projectId: string): string | null {
+  return getPublicObjectUrl(getRemoteExportObjectPath(projectId));
 }

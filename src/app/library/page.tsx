@@ -42,13 +42,23 @@ export default function LibraryPage() {
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [isMember, setIsMember] = useState(false);
 
   async function loadProjects() {
     try {
-      const res = await fetch("/api/projects");
-      if (res.ok) {
-        const data = (await res.json()) as { projects?: LibraryProject[] };
+      const [projRes, authRes] = await Promise.all([
+        fetch("/api/projects"),
+        fetch("/api/auth"),
+      ]);
+      if (projRes.ok) {
+        const data = (await projRes.json()) as { projects?: LibraryProject[] };
         setProjects(data.projects ?? []);
+      }
+      if (authRes.ok) {
+        const authData = (await authRes.json()) as {
+          user?: { role?: string } | null;
+        };
+        setIsMember(authData.user?.role === "member");
       }
     } finally {
       setLoading(false);
@@ -172,15 +182,17 @@ export default function LibraryPage() {
                       <span className="font-space text-[11px] text-soft">
                         {formatDate(p.createdAt)}
                       </span>
-                      <button
-                        type="button"
-                        onClick={(e) => void handleDelete(e, p.id)}
-                        disabled={deletingId === p.id}
-                        title="Delete video"
-                        className="rounded-lg p-1 text-soft opacity-0 transition hover:bg-danger/10 hover:text-danger group-hover:opacity-100"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                      {isMember && (
+                        <button
+                          type="button"
+                          onClick={(e) => void handleDelete(e, p.id)}
+                          disabled={deletingId === p.id}
+                          title="Delete video"
+                          className="rounded-lg p-1 text-soft opacity-0 transition hover:bg-danger/10 hover:text-danger group-hover:opacity-100"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                     </div>
                   </div>
 

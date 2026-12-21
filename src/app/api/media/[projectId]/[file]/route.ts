@@ -101,6 +101,7 @@ export async function GET(
           "Content-Length": String(chunkSize),
           "Content-Range": `bytes ${start}-${end}/${totalSize}`,
           "Accept-Ranges": "bytes",
+          "Access-Control-Allow-Origin": "*",
           "Cache-Control": "public, max-age=31536000, immutable",
         },
       });

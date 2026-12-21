@@ -1,6 +1,8 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { resyncSingleActAudio } from "@/lib/audio-sync";
+import { getServerSession } from "@/lib/auth";
+import { invalidateCachedExport } from "@/lib/mp4-export";
 import { TtsProviderChoiceSchema } from "@/lib/schema";
 import { getProjectPlan } from "@/lib/storage";
 
@@ -17,6 +19,14 @@ export async function POST(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const session = await getServerSession();
+  if (!session || session.role !== "member") {
+    return Response.json(
+      { error: "Please sign in with your email to edit and re-sync narration." },
+      { status: 401 }
+    );
+  }
+
   const { id } = await context.params;
   const plan = await getProjectPlan(id);
   if (!plan) {
@@ -40,6 +50,7 @@ export async function POST(
       body.narrationByBeatId,
       body.ttsProvider
     );
+    await invalidateCachedExport(id);
     return Response.json({ plan: updated });
   } catch (err) {
     return Response.json(
