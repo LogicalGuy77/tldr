@@ -21,6 +21,7 @@ export async function GET() {
     kokoro,
     piper,
     supabaseStorage: isSupabaseStorageConfigured(),
+    hasDeepgramKey: Boolean(process.env.DEEPGRAM_API_KEY?.trim()),
     cachedProjects: plans.length,
     hasFireworksKey: Boolean(process.env.FIREWORKS_API_KEY?.trim()),
     uptimeSec: Math.round(process.uptime()),

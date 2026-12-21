@@ -35,6 +35,17 @@ export async function getGenerationJob(
   if (local) return local;
   const remote = await getJobRow(jobId);
   if (remote) {
+    // Detect stale job orphaned by a container restart
+    const ageMs = Date.now() - new Date(remote.updated_at).getTime();
+    if (
+      (remote.status === "running" || remote.status === "queued") &&
+      ageMs > 180_000
+    ) {
+      remote.status = "error";
+      remote.error = "Server restarted mid-render — please try generating again.";
+      remote.updated_at = new Date().toISOString();
+      void upsertJobRow(remote);
+    }
     memJobs.set(jobId, remote);
   }
   return remote;

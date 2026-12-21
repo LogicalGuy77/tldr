@@ -509,6 +509,92 @@ async function synthesizeElevenLabs(
   };
 }
 
+function splitTextByCharLimit(text: string, maxChars = 1350): string[] {
+  const sentences = text
+    .split(/(?<=[.!?])\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (sentences.length <= 1) return [text.slice(0, maxChars)];
+
+  const chunks: string[] = [];
+  let cur: string[] = [];
+  let curLen = 0;
+
+  for (const s of sentences) {
+    if (cur.length > 0 && curLen + s.length + 1 > maxChars) {
+      chunks.push(cur.join(" "));
+      cur = [s];
+      curLen = s.length;
+    } else {
+      cur.push(s);
+      curLen += s.length + 1;
+    }
+  }
+  if (cur.length > 0) chunks.push(cur.join(" "));
+  return chunks;
+}
+
+function buildCalibratedWordTimings(
+  chunk: string,
+  offsetSec: number,
+  durSec: number
+): WordTiming[] {
+  const words = chunk.split(/\s+/).filter(Boolean);
+  if (words.length === 0 || durSec <= 0) return [];
+  const weights = words.map(
+    (w) => Math.max(1, w.replace(/[^a-zA-Z0-9]/g, "").length) + 1.2
+  );
+  const totalW = weights.reduce((a, b) => a + b, 0);
+  let cursor = offsetSec;
+  return words.map((word, idx) => {
+    const wDur = durSec * (weights[idx] / totalW);
+    const startSec = Math.round(cursor * 1000) / 1000;
+    const endSec = Math.round((cursor + Math.max(wDur, 0.04)) * 1000) / 1000;
+    cursor += wDur;
+    return { word, startSec, endSec };
+  });
+}
+
+async function synthesizeDeepgramChunk(
+  chunkText: string,
+  model: string,
+  apiKey: string
+): Promise<Buffer> {
+  let lastErr: unknown;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetch(
+        `https://api.deepgram.com/v1/speak?model=${encodeURIComponent(model)}&encoding=mp3`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Token ${apiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ text: chunkText }),
+          signal: AbortSignal.timeout(25_000),
+        }
+      );
+
+      if (!res.ok) {
+        const detail = await res.text().catch(() => "");
+        throw new Error(`Deepgram HTTP ${res.status}: ${detail.slice(0, 160)}`);
+      }
+      const buf = Buffer.from(await res.arrayBuffer());
+      if (buf.length < 256) {
+        throw new Error("Deepgram returned empty MP3 chunk");
+      }
+      return buf;
+    } catch (err) {
+      lastErr = err;
+      if (attempt === 0) {
+        await new Promise((r) => setTimeout(r, 400));
+      }
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error("Deepgram chunk failed");
+}
+
 async function synthesizeDeepgram(
   text: string,
   tone: NarratorTone
@@ -520,35 +606,38 @@ async function synthesizeDeepgram(
 
   const model =
     process.env.DEEPGRAM_TTS_MODEL?.trim() ||
-    (tone === "executive_pitch" ? "aura-2-orion-en" : "aura-2-apollo-en");
+    (tone === "staff_engineer"
+      ? "aura-2-orion-en"
+      : tone === "executive_pitch"
+      ? "aura-2-thalia-en"
+      : "aura-2-apollo-en");
 
-  const res = await fetch(
-    `https://api.deepgram.com/v1/speak?model=${encodeURIComponent(model)}&encoding=mp3`,
-    {
-      method: "POST",
-      headers: {
-        Authorization: `Token ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ text }),
-      signal: AbortSignal.timeout(20_000),
-    }
-  );
+  // Chunk strictly under Deepgram's 2,000-character per-request limit
+  const chunks = splitTextByCharLimit(text, 1350);
+  const buffers: Buffer[] = [];
+  const wordTimings: WordTiming[] = [];
+  let offsetSec = 0;
 
-  if (!res.ok) {
-    const detail = await res.text().catch(() => "");
-    throw new Error(`Deepgram HTTP ${res.status}: ${detail.slice(0, 160)}`);
+  for (const chunk of chunks) {
+    const buf = await synthesizeDeepgramChunk(chunk, model, apiKey);
+    const chunkDur = await measureMp3DurationSec(buf, chunk);
+    wordTimings.push(...buildCalibratedWordTimings(chunk, offsetSec, chunkDur));
+    buffers.push(buf);
+    offsetSec += chunkDur;
   }
 
-  const audioBuffer = Buffer.from(await res.arrayBuffer());
-  const durationSec = await measureMp3DurationSec(audioBuffer, text);
+  const audioBuffer = Buffer.concat(buffers);
+  const durationSec = Math.max(
+    await measureMp3DurationSec(audioBuffer, text),
+    offsetSec * 0.95
+  );
 
   return {
     audioBuffer,
     durationSec,
     provider: "deepgram",
-    voiceName: model,
-    wordTimings: [],
+    voiceName: `${model} (Deepgram Aura-2)`,
+    wordTimings,
   };
 }
 
