@@ -2,6 +2,14 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --font-display: "Bricolage Grotesque", system-ui, sans-serif;
+  --font-space: "Space Mono", Consolas, monospace;
+  --font-serif: "EB Garamond", Georgia, serif;
+  --font-sans: "Inter", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", Consolas, monospace;
+}
+
 /* Cream paper with a light print grain. */
 body {
   background-color: #f2eadb;
