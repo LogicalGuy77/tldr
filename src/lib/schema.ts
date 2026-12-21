@@ -33,6 +33,7 @@ export type TtsProviderChoice = z.infer<typeof TtsProviderChoiceSchema>;
 export const ResolvedTtsProviderSchema = z.enum([
   "elevenlabs",
   "deepgram",
+  "kokoro_local",
   "edge_tts",
   "piper_local",
   "none",

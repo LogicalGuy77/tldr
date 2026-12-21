@@ -14,9 +14,130 @@ import type {
 } from "./schema";
 
 const execFileAsync = promisify(execFile);
+const KOKORO_PYTHON =
+  process.env.KOKORO_PYTHON?.trim() || "/opt/kokoro-venv/bin/python";
+const KOKORO_MODEL =
+  process.env.KOKORO_MODEL?.trim() || "/opt/kokoro/kokoro-v1.0.int8.onnx";
+const KOKORO_VOICES =
+  process.env.KOKORO_VOICES?.trim() || "/opt/kokoro/voices-v1.0.bin";
 const PIPER_BIN = process.env.PIPER_BIN?.trim() || "/opt/piper/piper";
 const PIPER_MODEL =
   process.env.PIPER_MODEL?.trim() || "/opt/piper/voices/en_US-ryan-high.onnx";
+
+function pickKokoroVoice(tone: NarratorTone): string {
+  switch (tone) {
+    case "staff_engineer":
+      return "am_fenrir";
+    case "executive_pitch":
+      return "af_heart";
+    case "3b1b_intuitive":
+    default:
+      return "am_michael";
+  }
+}
+
+export async function isKokoroAvailable(): Promise<boolean> {
+  try {
+    await fs.access(KOKORO_PYTHON);
+    await fs.access(KOKORO_MODEL);
+    await fs.access(KOKORO_VOICES);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function diagnoseKokoro(): Promise<{
+  available: boolean;
+  detail: string;
+}> {
+  const ready = await isKokoroAvailable();
+  if (!ready) {
+    return {
+      available: false,
+      detail: `Missing ${KOKORO_PYTHON} or ${KOKORO_MODEL}`,
+    };
+  }
+  return {
+    available: true,
+    detail: "Kokoro-82M INT8 ONNX ready (am_michael / am_fenrir / af_heart)",
+  };
+}
+
+async function synthesizeKokoroLocal(
+  text: string,
+  tone: NarratorTone
+): Promise<SynthesisResult> {
+  const id = crypto.randomBytes(6).toString("hex");
+  const txtPath = path.join(os.tmpdir(), `tldr-kokoro-${id}.txt`);
+  const wavPath = path.join(os.tmpdir(), `tldr-kokoro-${id}.wav`);
+  const mp3Path = path.join(os.tmpdir(), `tldr-kokoro-${id}.mp3`);
+  const scriptPath = path.join(process.cwd(), "src", "lib", "kokoro_tts.py");
+  const voice = pickKokoroVoice(tone);
+
+  try {
+    await fs.writeFile(txtPath, text, "utf8");
+    await execFileAsync(
+      KOKORO_PYTHON,
+      [
+        scriptPath,
+        "--model",
+        KOKORO_MODEL,
+        "--voices",
+        KOKORO_VOICES,
+        "--voice",
+        voice,
+        "--speed",
+        "0.95",
+        "--text-file",
+        txtPath,
+        "--out",
+        wavPath,
+      ],
+      {
+        timeout: 180_000,
+        maxBuffer: 4 * 1024 * 1024,
+      }
+    );
+
+    await execFileAsync(
+      "ffmpeg",
+      [
+        "-y",
+        "-loglevel",
+        "error",
+        "-i",
+        wavPath,
+        "-ac",
+        "1",
+        "-ar",
+        "24000",
+        "-b:a",
+        "96k",
+        mp3Path,
+      ],
+      { timeout: 60_000 }
+    );
+
+    const audioBuffer = await fs.readFile(mp3Path);
+    if (audioBuffer.length < 512) {
+      throw new Error("Kokoro TTS produced empty MP3 output");
+    }
+
+    const durationSec = await measureMp3DurationSec(audioBuffer, text);
+    return {
+      audioBuffer,
+      durationSec,
+      provider: "kokoro_local",
+      voiceName: `${voice} (Kokoro-82M)`,
+      wordTimings: [],
+    };
+  } finally {
+    await fs.rm(txtPath, { force: true }).catch(() => {});
+    await fs.rm(wavPath, { force: true }).catch(() => {});
+    await fs.rm(mp3Path, { force: true }).catch(() => {});
+  }
+}
 
 export async function isPiperAvailable(): Promise<boolean> {
   try {
@@ -508,33 +629,42 @@ export async function synthesizeNarration(
 
   const attempts: Array<{ name: string; run: () => Promise<SynthesisResult> }> = [];
 
-  const piperReady = await isPiperAvailable();
+  const [kokoroReady, piperReady] = await Promise.all([
+    isKokoroAvailable(),
+    isPiperAvailable(),
+  ]);
 
   if (choice === "elevenlabs") {
     attempts.push(
       { name: "elevenlabs", run: () => synthesizeElevenLabs(text, tone) },
       { name: "deepgram", run: () => synthesizeDeepgram(text, tone) },
+      ...(kokoroReady ? [{ name: "kokoro_local", run: () => synthesizeKokoroLocal(text, tone) }] : []),
       ...(piperReady ? [{ name: "piper_local", run: () => synthesizePiperLocal(text) }] : []),
       { name: "edge_tts", run: () => synthesizeEdgeWithRetry(text, tone) }
     );
   } else if (choice === "deepgram") {
     attempts.push(
       { name: "deepgram", run: () => synthesizeDeepgram(text, tone) },
+      ...(kokoroReady ? [{ name: "kokoro_local", run: () => synthesizeKokoroLocal(text, tone) }] : []),
       ...(piperReady ? [{ name: "piper_local", run: () => synthesizePiperLocal(text) }] : []),
       { name: "edge_tts", run: () => synthesizeEdgeWithRetry(text, tone) }
     );
   } else if (choice === "edge_tts") {
     attempts.push(
       { name: "edge_tts", run: () => synthesizeEdgeWithRetry(text, tone) },
+      ...(kokoroReady ? [{ name: "kokoro_local", run: () => synthesizeKokoroLocal(text, tone) }] : []),
       ...(piperReady ? [{ name: "piper_local", run: () => synthesizePiperLocal(text) }] : [])
     );
   } else {
-    // "auto": ElevenLabs (if key) -> Deepgram (if key) -> Self-hosted Piper Neural (in cloud Docker) -> Edge TTS (local)
+    // "auto": ElevenLabs -> Deepgram -> Self-hosted Kokoro-82M (studio neural) -> Piper -> Edge TTS (local)
     if (process.env.ELEVENLABS_API_KEY?.trim()) {
       attempts.push({ name: "elevenlabs", run: () => synthesizeElevenLabs(text, tone) });
     }
     if (process.env.DEEPGRAM_API_KEY?.trim()) {
       attempts.push({ name: "deepgram", run: () => synthesizeDeepgram(text, tone) });
+    }
+    if (kokoroReady) {
+      attempts.push({ name: "kokoro_local", run: () => synthesizeKokoroLocal(text, tone) });
     }
     if (piperReady) {
       attempts.push({ name: "piper_local", run: () => synthesizePiperLocal(text) });
@@ -554,6 +684,6 @@ export async function synthesizeNarration(
   }
 
   throw new Error(
-    `All TTS providers failed (piperReady=${piperReady}) -> ${errors.join(" | ")}`
+    `All TTS providers failed (kokoroReady=${kokoroReady}, piperReady=${piperReady}) -> ${errors.join(" | ")}`
   );
 }

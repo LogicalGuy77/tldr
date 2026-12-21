@@ -1,14 +1,15 @@
 import { detectManimBackend } from "@/lib/manim";
 import { listRecentPlans } from "@/lib/storage";
-import { diagnosePiper } from "@/lib/tts";
+import { diagnoseKokoro, diagnosePiper } from "@/lib/tts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const [manimBackend, plans, piper] = await Promise.all([
+  const [manimBackend, plans, kokoro, piper] = await Promise.all([
     detectManimBackend(),
     listRecentPlans(50),
+    diagnoseKokoro(),
     diagnosePiper(),
   ]);
 
@@ -16,6 +17,7 @@ export async function GET() {
     status: "ok",
     service: "tldr;",
     manimBackend,
+    kokoro,
     piper,
     cachedProjects: plans.length,
     hasFireworksKey: Boolean(process.env.FIREWORKS_API_KEY?.trim()),
