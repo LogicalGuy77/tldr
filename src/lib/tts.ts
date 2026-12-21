@@ -325,7 +325,7 @@ async function synthesizeDeepgramChunk(
             "Content-Type": "application/json",
           },
           body: JSON.stringify({ text: chunkText }),
-          signal: AbortSignal.timeout(60_000),
+          signal: AbortSignal.timeout(90_000),
         }
       );
 
@@ -363,10 +363,10 @@ async function synthesizeDeepgram(
       ? "aura-2-orion-en"
       : tone === "executive_pitch"
       ? "aura-2-thalia-en"
-      : "aura-2-apollo-en");
+      : "aura-2-arcas-en");
 
-  // Short <=450-char sentence chunks (~4-6s each on Deepgram) synthesized 3 at a time -> ~7s per chapter!
-  const chunks = splitTextByCharLimit(text, 450);
+  // Use up to 1,800 chars per request (Deepgram max is 2,000) so each chapter renders as ONE continuous studio take with natural paragraph prosody
+  const chunks = splitTextByCharLimit(text, 1800);
   const chunkBuffers: Buffer[] = new Array(chunks.length);
   const maxParallel = 3;
   let cursor = 0;
