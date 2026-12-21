@@ -274,9 +274,9 @@ export async function synthesizeAndSyncPlanAudio(
   const audioDir = path.join(getProjectDir(plan.id), "audio");
   await fs.mkdir(audioDir, { recursive: true });
 
-  // Synthesize acts with bounded concurrency (2 at a time) so cloud IPs never hit Edge TTS WSS throttling
+  // Synthesize acts sequentially (1 at a time) to keep peak ONNX/Kokoro RAM low on cloud containers
   const results: Array<{ act: Act; synth: SynthesisResult }> = new Array(plan.acts.length);
-  const maxConcurrent = 2;
+  const maxConcurrent = 1;
   let cursor = 0;
 
   const worker = async () => {

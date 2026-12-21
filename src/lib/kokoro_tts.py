@@ -5,9 +5,16 @@ Splits long narrations cleanly at sentence boundaries to stay well under
 Kokoro's 510-phoneme per-pass window and outputs a crisp 24kHz WAV file.
 """
 import argparse
+import gc
 import os
 import re
 import sys
+
+# Cap BLAS/OpenMP threads BEFORE importing numpy/onnxruntime to prevent RAM ballooning on multi-core hosts
+os.environ.setdefault("OMP_NUM_THREADS", "2")
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "2")
+os.environ.setdefault("MKL_NUM_THREADS", "2")
+
 import numpy as np
 import soundfile as sf
 from kokoro_onnx import Kokoro

@@ -97,6 +97,13 @@ async function synthesizeKokoroLocal(
       {
         timeout: 180_000,
         maxBuffer: 4 * 1024 * 1024,
+        env: {
+          ...process.env,
+          OMP_NUM_THREADS: "2",
+          OPENBLAS_NUM_THREADS: "2",
+          MKL_NUM_THREADS: "2",
+          ONNXRUNTIME_DISABLE_CPU_ARENA: "1",
+        },
       }
     );
 
