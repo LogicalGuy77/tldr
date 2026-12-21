@@ -64,48 +64,164 @@ export async function diagnoseKokoro(): Promise<{
   };
 }
 
+interface KokoroWorkerResponse {
+  id?: string;
+  ready?: boolean;
+  ok?: boolean;
+  durationSec?: number;
+  wordTimings?: WordTiming[];
+  error?: string;
+}
+
+class WarmKokoroWorker {
+  private proc: ReturnType<typeof spawn> | null = null;
+  private readyPromise: Promise<void> | null = null;
+  private lineBuffer = "";
+  private pending = new Map<
+    string,
+    { resolve: (r: KokoroWorkerResponse) => void; reject: (e: Error) => void }
+  >();
+  private queue: Promise<void> = Promise.resolve();
+
+  private ensureStarted(): Promise<void> {
+    if (this.proc && !this.proc.killed && this.readyPromise) {
+      return this.readyPromise;
+    }
+
+    const scriptPath = path.join(process.cwd(), "src", "lib", "kokoro_worker.py");
+    this.lineBuffer = "";
+    const child = spawn(KOKORO_PYTHON, [scriptPath], {
+      env: {
+        ...process.env,
+        KOKORO_MODEL,
+        KOKORO_VOICES,
+        OMP_NUM_THREADS: "2",
+        OPENBLAS_NUM_THREADS: "2",
+        MKL_NUM_THREADS: "2",
+        ONNXRUNTIME_DISABLE_CPU_ARENA: "1",
+      },
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+    this.proc = child;
+
+    let stderrTail = "";
+    child.stderr?.on("data", (d: Buffer) => {
+      stderrTail = (stderrTail + d.toString("utf8")).slice(-1200);
+    });
+
+    this.readyPromise = new Promise<void>((resolveReady, rejectReady) => {
+      let isReady = false;
+      const timer = setTimeout(() => {
+        if (!isReady) {
+          child.kill();
+          rejectReady(new Error(`Kokoro worker startup timeout: ${stderrTail}`));
+        }
+      }, 45_000);
+
+      child.stdout?.on("data", (chunk: Buffer) => {
+        this.lineBuffer += chunk.toString("utf8");
+        const lines = this.lineBuffer.split("\n");
+        this.lineBuffer = lines.pop() ?? "";
+        for (const raw of lines) {
+          const trimmed = raw.trim();
+          if (!trimmed) continue;
+          try {
+            const msg = JSON.parse(trimmed) as KokoroWorkerResponse;
+            if (msg.ready && !isReady) {
+              isReady = true;
+              clearTimeout(timer);
+              resolveReady();
+              continue;
+            }
+            if (msg.id && this.pending.has(msg.id)) {
+              const entry = this.pending.get(msg.id)!;
+              this.pending.delete(msg.id);
+              if (msg.ok) entry.resolve(msg);
+              else entry.reject(new Error(msg.error || "Kokoro synthesis failed"));
+            }
+          } catch {
+            // ignore non-JSON log lines
+          }
+        }
+      });
+
+      child.once("exit", (code) => {
+        clearTimeout(timer);
+        this.proc = null;
+        this.readyPromise = null;
+        const err = new Error(`Kokoro worker exited (${code}): ${stderrTail}`);
+        if (!isReady) rejectReady(err);
+        for (const [, p] of this.pending) p.reject(err);
+        this.pending.clear();
+      });
+    });
+
+    return this.readyPromise;
+  }
+
+  public synthesize(
+    text: string,
+    voice: string,
+    outWavPath: string
+  ): Promise<KokoroWorkerResponse> {
+    const run = async () => {
+      await this.ensureStarted();
+      if (!this.proc?.stdin) {
+        throw new Error("Kokoro worker stdin unavailable");
+      }
+      const id = crypto.randomBytes(6).toString("hex");
+      return await new Promise<KokoroWorkerResponse>((resolve, reject) => {
+        const timeout = setTimeout(() => {
+          this.pending.delete(id);
+          reject(new Error("Kokoro synthesis request timed out"));
+        }, 180_000);
+
+        this.pending.set(id, {
+          resolve: (res) => {
+            clearTimeout(timeout);
+            resolve(res);
+          },
+          reject: (err) => {
+            clearTimeout(timeout);
+            reject(err);
+          },
+        });
+
+        this.proc!.stdin!.write(
+          JSON.stringify({ id, text, voice, speed: 0.95, out: outWavPath }) + "\n"
+        );
+      });
+    };
+
+    // Serialize requests through the single warm worker (zero RAM spikes!)
+    const next = this.queue.then(run, run);
+    this.queue = next.then(
+      () => undefined,
+      () => undefined
+    );
+    return next;
+  }
+}
+
+const kokoroGlobal = globalThis as unknown as {
+  __tldrKokoroWorker?: WarmKokoroWorker;
+};
+
+function getWarmKokoroWorker(): WarmKokoroWorker {
+  return (kokoroGlobal.__tldrKokoroWorker ??= new WarmKokoroWorker());
+}
+
 async function synthesizeKokoroLocal(
   text: string,
   tone: NarratorTone
 ): Promise<SynthesisResult> {
   const id = crypto.randomBytes(6).toString("hex");
-  const txtPath = path.join(os.tmpdir(), `tldr-kokoro-${id}.txt`);
   const wavPath = path.join(os.tmpdir(), `tldr-kokoro-${id}.wav`);
   const mp3Path = path.join(os.tmpdir(), `tldr-kokoro-${id}.mp3`);
-  const scriptPath = path.join(process.cwd(), "src", "lib", "kokoro_tts.py");
   const voice = pickKokoroVoice(tone);
 
   try {
-    await fs.writeFile(txtPath, text, "utf8");
-    await execFileAsync(
-      KOKORO_PYTHON,
-      [
-        scriptPath,
-        "--model",
-        KOKORO_MODEL,
-        "--voices",
-        KOKORO_VOICES,
-        "--voice",
-        voice,
-        "--speed",
-        "0.95",
-        "--text-file",
-        txtPath,
-        "--out",
-        wavPath,
-      ],
-      {
-        timeout: 180_000,
-        maxBuffer: 4 * 1024 * 1024,
-        env: {
-          ...process.env,
-          OMP_NUM_THREADS: "2",
-          OPENBLAS_NUM_THREADS: "2",
-          MKL_NUM_THREADS: "2",
-          ONNXRUNTIME_DISABLE_CPU_ARENA: "1",
-        },
-      }
-    );
+    const workerRes = await getWarmKokoroWorker().synthesize(text, voice, wavPath);
 
     await execFileAsync(
       "ffmpeg",
@@ -131,16 +247,19 @@ async function synthesizeKokoroLocal(
       throw new Error("Kokoro TTS produced empty MP3 output");
     }
 
-    const durationSec = await measureMp3DurationSec(audioBuffer, text);
+    const durationSec =
+      workerRes.durationSec && workerRes.durationSec > 0.2
+        ? workerRes.durationSec
+        : await measureMp3DurationSec(audioBuffer, text);
+
     return {
       audioBuffer,
       durationSec,
       provider: "kokoro_local",
       voiceName: `${voice} (Kokoro-82M)`,
-      wordTimings: [],
+      wordTimings: workerRes.wordTimings ?? [],
     };
   } finally {
-    await fs.rm(txtPath, { force: true }).catch(() => {});
     await fs.rm(wavPath, { force: true }).catch(() => {});
     await fs.rm(mp3Path, { force: true }).catch(() => {});
   }

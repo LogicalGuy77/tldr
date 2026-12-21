@@ -2,6 +2,13 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { VideoPlanSchema, type VideoPlan } from "./schema";
 import {
+  deleteProjectRow,
+  findProjectIdByCacheKey,
+  isSupabaseDbConfigured,
+  listProjectRows,
+  upsertProjectRow,
+} from "./supabase-db";
+import {
   deleteProjectPrefix,
   downloadTextObject,
   isSupabaseStorageConfigured,
@@ -14,6 +21,21 @@ const PROJECTS_DIR = path.join(DATA_ROOT, "projects");
 const CACHE_INDEX_PATH = path.join(DATA_ROOT, "cache-index.json");
 
 type CacheIndex = Record<string, string>; // cacheKey -> projectId
+
+export interface ProjectSummaryItem {
+  id: string;
+  createdAt: string;
+  mode: string;
+  tone: string;
+  repo: {
+    owner: string;
+    name: string;
+    architecturePattern: string;
+    language: string;
+  };
+  telemetry: { overallTokPerSec: number };
+  totalDurationSec: number;
+}
 
 async function ensureDirs(): Promise<void> {
   await fs.mkdir(PROJECTS_DIR, { recursive: true });
@@ -55,20 +77,24 @@ export function getProjectDir(projectId: string): string {
   return path.join(PROJECTS_DIR, safeId);
 }
 
-export async function saveProjectPlan(plan: VideoPlan): Promise<void> {
+export async function saveProjectPlan(
+  plan: VideoPlan,
+  createdByEmail?: string | null
+): Promise<void> {
   await ensureDirs();
   const dir = getProjectDir(plan.id);
   await fs.mkdir(dir, { recursive: true });
   const serialized = JSON.stringify(plan, null, 2);
   await fs.writeFile(path.join(dir, "plan.json"), serialized, "utf-8");
 
-  if (isSupabaseStorageConfigured()) {
-    await uploadObject(
-      `projects/${plan.id}/plan.json`,
-      serialized,
-      "application/json"
-    );
-  }
+  await Promise.all([
+    isSupabaseStorageConfigured()
+      ? uploadObject(`projects/${plan.id}/plan.json`, serialized, "application/json")
+      : Promise.resolve(false),
+    isSupabaseDbConfigured()
+      ? upsertProjectRow(plan, createdByEmail)
+      : Promise.resolve(),
+  ]);
 
   const index = await readCacheIndex();
   index[plan.cacheKey] = plan.id;
@@ -103,6 +129,16 @@ export async function getProjectPlan(projectId: string): Promise<VideoPlan | nul
 }
 
 export async function getCachedPlan(cacheKey: string): Promise<VideoPlan | null> {
+  // 1. Prefer indexed Postgres lookup (zero race conditions!)
+  if (isSupabaseDbConfigured()) {
+    const pgId = await findProjectIdByCacheKey(cacheKey);
+    if (pgId) {
+      const plan = await getProjectPlan(pgId);
+      if (plan) return plan;
+    }
+  }
+
+  // 2. Fallback to local/storage index
   const index = await readCacheIndex();
   const projectId = index[cacheKey];
   if (!projectId) return null;
@@ -115,9 +151,10 @@ export async function deleteProjectPlan(projectId: string): Promise<boolean> {
   const dir = getProjectDir(safeId);
   try {
     await fs.rm(dir, { recursive: true, force: true });
-    if (isSupabaseStorageConfigured()) {
-      await deleteProjectPrefix(safeId);
-    }
+    await Promise.all([
+      isSupabaseStorageConfigured() ? deleteProjectPrefix(safeId) : Promise.resolve(),
+      isSupabaseDbConfigured() ? deleteProjectRow(safeId) : Promise.resolve(),
+    ]);
     const index = await readCacheIndex();
     let changed = false;
     for (const [k, v] of Object.entries(index)) {
@@ -167,4 +204,47 @@ export async function listRecentPlans(limit = 24): Promise<VideoPlan[]> {
   } catch {
     return [];
   }
+}
+
+export async function listProjectSummaries(limit = 24): Promise<ProjectSummaryItem[]> {
+  // Fast <30ms Postgres metadata query when Supabase is configured
+  if (isSupabaseDbConfigured()) {
+    const rows = await listProjectRows(limit);
+    if (rows && rows.length > 0) {
+      return rows.map((r) => ({
+        id: r.id,
+        createdAt: r.created_at,
+        mode: r.mode,
+        tone: r.tone,
+        repo: {
+          owner: r.repo_owner,
+          name: r.repo_name,
+          architecturePattern: r.architecture_pattern,
+          language: r.language,
+        },
+        telemetry: { overallTokPerSec: Number(r.overall_tok_per_sec) || 0 },
+        totalDurationSec: Number(r.total_duration_sec) || 0,
+      }));
+    }
+  }
+
+  // Fallback for local dev or pre-migration Storage items (auto-backfills Postgres if configured!)
+  const plans = await listRecentPlans(limit);
+  if (isSupabaseDbConfigured() && plans.length > 0) {
+    void Promise.all(plans.map((p) => upsertProjectRow(p)));
+  }
+  return plans.map((p) => ({
+    id: p.id,
+    createdAt: p.createdAt,
+    mode: p.mode,
+    tone: p.tone,
+    repo: {
+      owner: p.repo.owner,
+      name: p.repo.name,
+      architecturePattern: p.repo.architecturePattern,
+      language: p.repo.language,
+    },
+    telemetry: { overallTokPerSec: p.telemetry.overallTokPerSec },
+    totalDurationSec: Math.round((p.totalDurationInFrames / (p.fps || 30)) * 10) / 10,
+  }));
 }

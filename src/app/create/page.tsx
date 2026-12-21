@@ -22,7 +22,6 @@ import type {
   NarratorTone,
   TtsProviderChoice,
   VideoMode,
-  VideoPlan,
 } from "@/lib/schema";
 
 interface ProgressStep {
@@ -89,9 +88,12 @@ function CreateStudioContent() {
   const [showAdvanced, setShowAdvanced] = useState(false);
 
   const [isRunning, setIsRunning] = useState(false);
+  const [activeJobId, setActiveJobId] = useState<string | null>(
+    searchParams.get("job")
+  );
   const [steps, setSteps] = useState<ProgressStep[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [completedPlan, setCompletedPlan] = useState<VideoPlan | null>(null);
+  const [completedProjectId, setCompletedProjectId] = useState<string | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
 
   useEffect(() => {
@@ -121,7 +123,69 @@ function CreateStudioContent() {
   useEffect(() => {
     const qRepo = searchParams.get("repo");
     if (qRepo) setRepoUrl(qRepo);
-  }, [searchParams]);
+    const qJob = searchParams.get("job");
+    if (qJob && qJob !== activeJobId) setActiveJobId(qJob);
+  }, [searchParams, activeJobId]);
+
+  // Resilient polling loop: reconnects cleanly across refreshes and transient Wi-Fi blips
+  useEffect(() => {
+    if (!activeJobId) return;
+    let cancelled = false;
+    setIsRunning(true);
+    setError(null);
+
+    const poll = async () => {
+      while (!cancelled) {
+        try {
+          const res = await fetch(`/api/jobs/${encodeURIComponent(activeJobId)}`, {
+            cache: "no-store",
+          });
+          if (res.status === 404) {
+            if (!cancelled) {
+              setIsRunning(false);
+              setError("This generation job was not found or expired.");
+            }
+            return;
+          }
+          if (res.ok) {
+            const data = (await res.json()) as {
+              job: {
+                status: "queued" | "running" | "complete" | "error";
+                steps: ProgressStep[];
+                project_id: string | null;
+                error: string | null;
+                repo_url?: string;
+              };
+            };
+            if (cancelled) return;
+            const job = data.job;
+            if (job.repo_url) setRepoUrl(job.repo_url);
+            setSteps(job.steps ?? []);
+
+            if (job.status === "complete" && job.project_id) {
+              setCompletedProjectId(job.project_id);
+              setIsRunning(false);
+              router.push(`/v/${job.project_id}`);
+              return;
+            }
+            if (job.status === "error") {
+              setError(job.error || "Video generation failed.");
+              setIsRunning(false);
+              return;
+            }
+          }
+        } catch {
+          // Transient network blip — keep polling automatically instead of aborting!
+        }
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+    };
+
+    void poll();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeJobId, router]);
 
   async function handleGenerate(e: React.FormEvent) {
     e.preventDefault();
@@ -130,7 +194,7 @@ function CreateStudioContent() {
     setIsRunning(true);
     setError(null);
     setSteps([]);
-    setCompletedPlan(null);
+    setCompletedProjectId(null);
 
     try {
       const res = await fetch("/api/generate", {
@@ -143,54 +207,22 @@ function CreateStudioContent() {
           routingMode,
           ttsProvider,
           forceRefresh,
+          async: true,
         }),
       });
 
-      if (!res.ok || !res.body) {
-        const data = (await res.json().catch(() => ({}))) as { error?: string };
+      const data = (await res.json().catch(() => ({}))) as {
+        jobId?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.jobId) {
         throw new Error(data.error || `Request failed (${res.status})`);
       }
 
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-      let finalPlan: VideoPlan | null = null;
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-
-        const chunks = buffer.split("\n\n");
-        buffer = chunks.pop() ?? "";
-
-        for (const chunk of chunks) {
-          const line = chunk.split("\n").find((l) => l.startsWith("data: "));
-          if (!line) continue;
-          const payload = JSON.parse(line.slice(6)) as ProgressStep & {
-            error?: string;
-            plan?: VideoPlan;
-          };
-
-          if (payload.stage === "error") {
-            setError(payload.error || payload.label);
-            continue;
-          }
-
-          setSteps((prev) => [...prev, payload]);
-          if (payload.plan) {
-            finalPlan = payload.plan;
-            setCompletedPlan(payload.plan);
-          }
-        }
-      }
-
-      if (finalPlan) {
-        router.push(`/v/${finalPlan.id}`);
-      }
+      setActiveJobId(data.jobId);
+      router.replace(`/create?job=${encodeURIComponent(data.jobId)}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to generate video");
-    } finally {
+      setError(err instanceof Error ? err.message : "Failed to start video job");
       setIsRunning(false);
     }
   }
@@ -457,10 +489,10 @@ function CreateStudioContent() {
             ))}
           </div>
 
-          {completedPlan && (
+          {completedProjectId && (
             <div className="mt-5 flex justify-end">
               <Link
-                href={`/v/${completedPlan.id}`}
+                href={`/v/${completedProjectId}`}
                 className="inline-flex items-center gap-2 rounded-xl border-2 border-ink bg-pink px-5 py-2.5 font-space text-sm font-bold text-white shadow-hard"
               >
                 Open cinema player

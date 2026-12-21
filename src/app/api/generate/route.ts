@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { getServerSession } from "@/lib/auth";
 import { generateVideoPlan, type GenerationProgressEvent } from "@/lib/fireworks";
+import { startBackgroundGenerationJob } from "@/lib/jobs";
 import {
   ModelRoutingModeSchema,
   NarratorToneSchema,
@@ -20,6 +21,7 @@ const GenerateRequestSchema = z.object({
   ttsProvider: TtsProviderChoiceSchema.default("auto"),
   skipAudio: z.boolean().default(false),
   forceRefresh: z.boolean().default(false),
+  async: z.boolean().default(false),
 });
 
 export async function POST(req: NextRequest) {
@@ -45,6 +47,21 @@ export async function POST(req: NextRequest) {
       },
       { status: 400 }
     );
+  }
+
+  // Resilient background job mode: returns jobId immediately so page refreshes / Wi-Fi blips never drop progress
+  if (parsedBody.async) {
+    const job = await startBackgroundGenerationJob({
+      repoUrl: parsedBody.repoUrl,
+      mode: parsedBody.mode,
+      tone: parsedBody.tone,
+      routingMode: parsedBody.routingMode,
+      ttsProvider: parsedBody.ttsProvider,
+      skipAudio: parsedBody.skipAudio,
+      forceRefresh: parsedBody.forceRefresh,
+      createdByEmail: session.email,
+    });
+    return Response.json({ jobId: job.id, job }, { status: 202 });
   }
 
   const encoder = new TextEncoder();
