@@ -1,16 +1,15 @@
 import { detectManimBackend } from "@/lib/manim";
 import { listRecentPlans } from "@/lib/storage";
 import { isSupabaseStorageConfigured } from "@/lib/supabase-storage";
-import { diagnoseKokoro, diagnosePiper } from "@/lib/tts";
+import { diagnosePiper } from "@/lib/tts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const [manimBackend, plans, kokoro, piper] = await Promise.all([
+  const [manimBackend, plans, piper] = await Promise.all([
     detectManimBackend(),
     listRecentPlans(50),
-    diagnoseKokoro(),
     diagnosePiper(),
   ]);
 
@@ -18,7 +17,6 @@ export async function GET() {
     status: "ok",
     service: "tldr;",
     manimBackend,
-    kokoro,
     piper,
     supabaseStorage: isSupabaseStorageConfigured(),
     hasDeepgramKey: Boolean(process.env.DEEPGRAM_API_KEY?.trim()),
