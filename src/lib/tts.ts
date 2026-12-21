@@ -572,7 +572,7 @@ async function synthesizeDeepgramChunk(
             "Content-Type": "application/json",
           },
           body: JSON.stringify({ text: chunkText }),
-          signal: AbortSignal.timeout(25_000),
+          signal: AbortSignal.timeout(60_000),
         }
       );
 
@@ -612,21 +612,31 @@ async function synthesizeDeepgram(
       ? "aura-2-thalia-en"
       : "aura-2-apollo-en");
 
-  // Chunk strictly under Deepgram's 2,000-character per-request limit
-  const chunks = splitTextByCharLimit(text, 1350);
-  const buffers: Buffer[] = [];
+  // Short <=450-char sentence chunks (~4-6s each on Deepgram) synthesized 3 at a time -> ~7s per chapter!
+  const chunks = splitTextByCharLimit(text, 450);
+  const chunkBuffers: Buffer[] = new Array(chunks.length);
+  const maxParallel = 3;
+  let cursor = 0;
+
+  const worker = async () => {
+    while (cursor < chunks.length) {
+      const idx = cursor++;
+      chunkBuffers[idx] = await synthesizeDeepgramChunk(chunks[idx], model, apiKey);
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(maxParallel, chunks.length) }, worker)
+  );
+
   const wordTimings: WordTiming[] = [];
   let offsetSec = 0;
-
-  for (const chunk of chunks) {
-    const buf = await synthesizeDeepgramChunk(chunk, model, apiKey);
-    const chunkDur = await measureMp3DurationSec(buf, chunk);
-    wordTimings.push(...buildCalibratedWordTimings(chunk, offsetSec, chunkDur));
-    buffers.push(buf);
+  for (let i = 0; i < chunks.length; i++) {
+    const chunkDur = await measureMp3DurationSec(chunkBuffers[i], chunks[i]);
+    wordTimings.push(...buildCalibratedWordTimings(chunks[i], offsetSec, chunkDur));
     offsetSec += chunkDur;
   }
 
-  const audioBuffer = Buffer.concat(buffers);
+  const audioBuffer = Buffer.concat(chunkBuffers);
   const durationSec = Math.max(
     await measureMp3DurationSec(audioBuffer, text),
     offsetSec * 0.95
@@ -871,14 +881,17 @@ export async function synthesizeNarration(
       ...(piperReady ? [{ name: "piper_local", run: () => synthesizePiperLocal(text) }] : [])
     );
   } else {
-    // "auto": ElevenLabs -> Deepgram -> Self-hosted Kokoro-82M (studio neural) -> Piper -> Edge TTS (local)
+    // "auto": ElevenLabs -> Deepgram (0 MB RAM, studio quality!) -> Piper (low-RAM 85MB) -> Kokoro (only if no cloud key) -> Edge
+    const hasCloudKey = Boolean(
+      process.env.ELEVENLABS_API_KEY?.trim() || process.env.DEEPGRAM_API_KEY?.trim()
+    );
     if (process.env.ELEVENLABS_API_KEY?.trim()) {
       attempts.push({ name: "elevenlabs", run: () => synthesizeElevenLabs(text, tone) });
     }
     if (process.env.DEEPGRAM_API_KEY?.trim()) {
       attempts.push({ name: "deepgram", run: () => synthesizeDeepgram(text, tone) });
     }
-    if (kokoroReady) {
+    if (!hasCloudKey && kokoroReady) {
       attempts.push({ name: "kokoro_local", run: () => synthesizeKokoroLocal(text, tone) });
     }
     if (piperReady) {
