@@ -14,256 +14,9 @@ import type {
 } from "./schema";
 
 const execFileAsync = promisify(execFile);
-const KOKORO_PYTHON =
-  process.env.KOKORO_PYTHON?.trim() || "/opt/kokoro-venv/bin/python";
-const KOKORO_MODEL =
-  process.env.KOKORO_MODEL?.trim() || "/opt/kokoro/kokoro-v1.0.int8.onnx";
-const KOKORO_VOICES =
-  process.env.KOKORO_VOICES?.trim() || "/opt/kokoro/voices-v1.0.bin";
 const PIPER_BIN = process.env.PIPER_BIN?.trim() || "/opt/piper/piper";
 const PIPER_MODEL =
   process.env.PIPER_MODEL?.trim() || "/opt/piper/voices/en_US-ryan-high.onnx";
-
-function pickKokoroVoice(tone: NarratorTone): string {
-  switch (tone) {
-    case "staff_engineer":
-      return "am_fenrir";
-    case "executive_pitch":
-      return "af_heart";
-    case "3b1b_intuitive":
-    default:
-      return "am_michael";
-  }
-}
-
-export async function isKokoroAvailable(): Promise<boolean> {
-  try {
-    await fs.access(KOKORO_PYTHON);
-    await fs.access(KOKORO_MODEL);
-    await fs.access(KOKORO_VOICES);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export async function diagnoseKokoro(): Promise<{
-  available: boolean;
-  detail: string;
-}> {
-  const ready = await isKokoroAvailable();
-  if (!ready) {
-    return {
-      available: false,
-      detail: `Missing ${KOKORO_PYTHON} or ${KOKORO_MODEL}`,
-    };
-  }
-  return {
-    available: true,
-    detail: "Kokoro-82M INT8 ONNX ready (am_michael / am_fenrir / af_heart)",
-  };
-}
-
-interface KokoroWorkerResponse {
-  id?: string;
-  ready?: boolean;
-  ok?: boolean;
-  durationSec?: number;
-  wordTimings?: WordTiming[];
-  error?: string;
-}
-
-class WarmKokoroWorker {
-  private proc: ReturnType<typeof spawn> | null = null;
-  private readyPromise: Promise<void> | null = null;
-  private lineBuffer = "";
-  private pending = new Map<
-    string,
-    { resolve: (r: KokoroWorkerResponse) => void; reject: (e: Error) => void }
-  >();
-  private queue: Promise<void> = Promise.resolve();
-
-  private ensureStarted(): Promise<void> {
-    if (this.proc && !this.proc.killed && this.readyPromise) {
-      return this.readyPromise;
-    }
-
-    const scriptPath = path.join(process.cwd(), "src", "lib", "kokoro_worker.py");
-    this.lineBuffer = "";
-    const child = spawn(KOKORO_PYTHON, [scriptPath], {
-      env: {
-        ...process.env,
-        KOKORO_MODEL,
-        KOKORO_VOICES,
-        OMP_NUM_THREADS: "2",
-        OPENBLAS_NUM_THREADS: "2",
-        MKL_NUM_THREADS: "2",
-        ONNXRUNTIME_DISABLE_CPU_ARENA: "1",
-      },
-      stdio: ["pipe", "pipe", "pipe"],
-    });
-    this.proc = child;
-
-    let stderrTail = "";
-    child.stderr?.on("data", (d: Buffer) => {
-      stderrTail = (stderrTail + d.toString("utf8")).slice(-1200);
-    });
-
-    this.readyPromise = new Promise<void>((resolveReady, rejectReady) => {
-      let isReady = false;
-      const timer = setTimeout(() => {
-        if (!isReady) {
-          child.kill();
-          rejectReady(new Error(`Kokoro worker startup timeout: ${stderrTail}`));
-        }
-      }, 45_000);
-
-      child.stdout?.on("data", (chunk: Buffer) => {
-        this.lineBuffer += chunk.toString("utf8");
-        const lines = this.lineBuffer.split("\n");
-        this.lineBuffer = lines.pop() ?? "";
-        for (const raw of lines) {
-          const trimmed = raw.trim();
-          if (!trimmed) continue;
-          try {
-            const msg = JSON.parse(trimmed) as KokoroWorkerResponse;
-            if (msg.ready && !isReady) {
-              isReady = true;
-              clearTimeout(timer);
-              resolveReady();
-              continue;
-            }
-            if (msg.id && this.pending.has(msg.id)) {
-              const entry = this.pending.get(msg.id)!;
-              this.pending.delete(msg.id);
-              if (msg.ok) entry.resolve(msg);
-              else entry.reject(new Error(msg.error || "Kokoro synthesis failed"));
-            }
-          } catch {
-            // ignore non-JSON log lines
-          }
-        }
-      });
-
-      child.once("exit", (code) => {
-        clearTimeout(timer);
-        this.proc = null;
-        this.readyPromise = null;
-        const err = new Error(`Kokoro worker exited (${code}): ${stderrTail}`);
-        if (!isReady) rejectReady(err);
-        for (const [, p] of this.pending) p.reject(err);
-        this.pending.clear();
-      });
-    });
-
-    return this.readyPromise;
-  }
-
-  public synthesize(
-    text: string,
-    voice: string,
-    outWavPath: string
-  ): Promise<KokoroWorkerResponse> {
-    const run = async () => {
-      await this.ensureStarted();
-      if (!this.proc?.stdin) {
-        throw new Error("Kokoro worker stdin unavailable");
-      }
-      const id = crypto.randomBytes(6).toString("hex");
-      return await new Promise<KokoroWorkerResponse>((resolve, reject) => {
-        const timeout = setTimeout(() => {
-          this.pending.delete(id);
-          reject(new Error("Kokoro synthesis request timed out"));
-        }, 180_000);
-
-        this.pending.set(id, {
-          resolve: (res) => {
-            clearTimeout(timeout);
-            resolve(res);
-          },
-          reject: (err) => {
-            clearTimeout(timeout);
-            reject(err);
-          },
-        });
-
-        this.proc!.stdin!.write(
-          JSON.stringify({ id, text, voice, speed: 0.95, out: outWavPath }) + "\n"
-        );
-      });
-    };
-
-    // Serialize requests through the single warm worker (zero RAM spikes!)
-    const next = this.queue.then(run, run);
-    this.queue = next.then(
-      () => undefined,
-      () => undefined
-    );
-    return next;
-  }
-}
-
-const kokoroGlobal = globalThis as unknown as {
-  __tldrKokoroWorker?: WarmKokoroWorker;
-};
-
-function getWarmKokoroWorker(): WarmKokoroWorker {
-  return (kokoroGlobal.__tldrKokoroWorker ??= new WarmKokoroWorker());
-}
-
-async function synthesizeKokoroLocal(
-  text: string,
-  tone: NarratorTone
-): Promise<SynthesisResult> {
-  const id = crypto.randomBytes(6).toString("hex");
-  const wavPath = path.join(os.tmpdir(), `tldr-kokoro-${id}.wav`);
-  const mp3Path = path.join(os.tmpdir(), `tldr-kokoro-${id}.mp3`);
-  const voice = pickKokoroVoice(tone);
-
-  try {
-    const workerRes = await getWarmKokoroWorker().synthesize(text, voice, wavPath);
-
-    await execFileAsync(
-      "ffmpeg",
-      [
-        "-y",
-        "-loglevel",
-        "error",
-        "-i",
-        wavPath,
-        "-ac",
-        "1",
-        "-ar",
-        "24000",
-        "-b:a",
-        "96k",
-        mp3Path,
-      ],
-      { timeout: 60_000 }
-    );
-
-    const audioBuffer = await fs.readFile(mp3Path);
-    if (audioBuffer.length < 512) {
-      throw new Error("Kokoro TTS produced empty MP3 output");
-    }
-
-    const durationSec =
-      workerRes.durationSec && workerRes.durationSec > 0.2
-        ? workerRes.durationSec
-        : await measureMp3DurationSec(audioBuffer, text);
-
-    return {
-      audioBuffer,
-      durationSec,
-      provider: "kokoro_local",
-      voiceName: `${voice} (Kokoro-82M)`,
-      wordTimings: workerRes.wordTimings ?? [],
-    };
-  } finally {
-    await fs.rm(wavPath, { force: true }).catch(() => {});
-    await fs.rm(mp3Path, { force: true }).catch(() => {});
-  }
-}
 
 export async function isPiperAvailable(): Promise<boolean> {
   try {
@@ -854,45 +607,33 @@ export async function synthesizeNarration(
 
   const attempts: Array<{ name: string; run: () => Promise<SynthesisResult> }> = [];
 
-  const [kokoroReady, piperReady] = await Promise.all([
-    isKokoroAvailable(),
-    isPiperAvailable(),
-  ]);
+  const piperReady = await isPiperAvailable();
 
   if (choice === "elevenlabs") {
     attempts.push(
       { name: "elevenlabs", run: () => synthesizeElevenLabs(text, tone) },
       { name: "deepgram", run: () => synthesizeDeepgram(text, tone) },
-      ...(kokoroReady ? [{ name: "kokoro_local", run: () => synthesizeKokoroLocal(text, tone) }] : []),
       ...(piperReady ? [{ name: "piper_local", run: () => synthesizePiperLocal(text) }] : []),
       { name: "edge_tts", run: () => synthesizeEdgeWithRetry(text, tone) }
     );
   } else if (choice === "deepgram") {
     attempts.push(
       { name: "deepgram", run: () => synthesizeDeepgram(text, tone) },
-      ...(kokoroReady ? [{ name: "kokoro_local", run: () => synthesizeKokoroLocal(text, tone) }] : []),
       ...(piperReady ? [{ name: "piper_local", run: () => synthesizePiperLocal(text) }] : []),
       { name: "edge_tts", run: () => synthesizeEdgeWithRetry(text, tone) }
     );
   } else if (choice === "edge_tts") {
     attempts.push(
       { name: "edge_tts", run: () => synthesizeEdgeWithRetry(text, tone) },
-      ...(kokoroReady ? [{ name: "kokoro_local", run: () => synthesizeKokoroLocal(text, tone) }] : []),
       ...(piperReady ? [{ name: "piper_local", run: () => synthesizePiperLocal(text) }] : [])
     );
   } else {
-    // "auto": ElevenLabs -> Deepgram (0 MB RAM, studio quality!) -> Piper (low-RAM 85MB) -> Kokoro (only if no cloud key) -> Edge
-    const hasCloudKey = Boolean(
-      process.env.ELEVENLABS_API_KEY?.trim() || process.env.DEEPGRAM_API_KEY?.trim()
-    );
+    // "auto": ElevenLabs -> Deepgram Aura-2 (0 MB RAM, studio quality) -> Piper (low-RAM backup) -> Edge
     if (process.env.ELEVENLABS_API_KEY?.trim()) {
       attempts.push({ name: "elevenlabs", run: () => synthesizeElevenLabs(text, tone) });
     }
     if (process.env.DEEPGRAM_API_KEY?.trim()) {
       attempts.push({ name: "deepgram", run: () => synthesizeDeepgram(text, tone) });
-    }
-    if (!hasCloudKey && kokoroReady) {
-      attempts.push({ name: "kokoro_local", run: () => synthesizeKokoroLocal(text, tone) });
     }
     if (piperReady) {
       attempts.push({ name: "piper_local", run: () => synthesizePiperLocal(text) });
@@ -912,6 +653,6 @@ export async function synthesizeNarration(
   }
 
   throw new Error(
-    `All TTS providers failed (kokoroReady=${kokoroReady}, piperReady=${piperReady}) -> ${errors.join(" | ")}`
+    `All TTS providers failed (piperReady=${piperReady}) -> ${errors.join(" | ")}`
   );
 }
