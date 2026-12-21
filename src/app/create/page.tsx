@@ -394,8 +394,8 @@ function CreateStudioContent() {
                 value={ttsProvider}
                 onChange={setTtsProvider}
                 options={[
-                  { value: "auto", label: "Auto cascade (Studio -> Edge)" },
-                  { value: "edge_tts", label: "Edge Neural (Free)" },
+                  { value: "auto", label: "Auto (Kokoro-82M Neural)" },
+                  { value: "edge_tts", label: "Edge Neural (Local fallback)" },
                   { value: "deepgram", label: "Deepgram Aura-2" },
                   { value: "elevenlabs", label: "ElevenLabs Studio" },
                 ]}

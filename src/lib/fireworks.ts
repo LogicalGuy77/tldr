@@ -925,14 +925,12 @@ export async function generateVideoPlan(options: GeneratePlanOptions): Promise<V
     captions: timeline.captions,
   });
 
-  await saveProjectPlan(finalPlan);
-
-  // Stage 3: Audio-First Beat Sync Engine (parallel 6-act TTS + frame lock)
+  // Stage 3: Audio-First Beat Sync Engine (Kokoro-82M warm worker + frame lock)
   if (!options.skipAudio) {
     emit({
       stage: "audio_sync",
-      label: "Synthesizing 6-act studio narration in parallel & locking beat frames",
-      detail: `Provider cascade: ${ttsChoice}`,
+      label: "Synthesizing studio narration & locking beat frames",
+      detail: `Provider mode: ${ttsChoice}`,
     });
 
     const audioResult = await synthesizeAndSyncPlanAudio(finalPlan, ttsChoice);
@@ -943,7 +941,6 @@ export async function generateVideoPlan(options: GeneratePlanOptions): Promise<V
         totalMs: Date.now() - pipelineStartedAt,
       },
     };
-    await saveProjectPlan(finalPlan);
 
     emit({
       stage: "audio_sync",
