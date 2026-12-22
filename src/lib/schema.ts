@@ -232,6 +232,12 @@ export const BeatActionSchema = z.discriminatedUnion("kind", [
     kind: z.literal("recap_pulse"),
     takeaways: z.array(z.string()),
   }),
+  z.object({
+    kind: z.literal("custom_3d"),
+    visualDirection: z.string(),
+    focusNodeIds: z.array(z.string()).optional(),
+    spotlightId: z.string().optional(),
+  }),
 ]);
 export type BeatAction = z.infer<typeof BeatActionSchema>;
 
@@ -253,6 +259,7 @@ export const ActTypeSchema = z.enum([
   "code_lens",
   "insight",
   "recap",
+  "custom",
 ]);
 export type ActType = z.infer<typeof ActTypeSchema>;
 
@@ -260,6 +267,8 @@ export const ActSchema = z.object({
   id: z.string(),
   type: ActTypeSchema,
   title: z.string(),
+  visualConcept: z.string().optional(),
+  threeSceneCode: z.string().optional(),
   audioUrl: z.string().optional(),
   audioDurationSec: z.number().optional(),
   wordTimings: z.array(WordTimingSchema).optional(),
@@ -400,12 +409,13 @@ export const DirectorBeatInputSchema = z.object({
 
 export const DirectorActInputSchema = z.object({
   id: z.string(),
-  type: ActTypeSchema,
+  type: ActTypeSchema.default("custom"),
   title: z.string(),
+  visualConcept: z.string().optional(),
   beats: z.array(DirectorBeatInputSchema).min(1).max(8),
 });
 
 export const DirectorPassSchema = z.object({
-  acts: z.array(DirectorActInputSchema).min(6).max(7),
+  acts: z.array(DirectorActInputSchema).min(4).max(7),
 });
 export type DirectorPass = z.infer<typeof DirectorPassSchema>;

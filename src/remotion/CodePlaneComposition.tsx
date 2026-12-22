@@ -11,6 +11,7 @@ import {
 } from "remotion";
 import type { ArchEdge, ArchNode, VideoPlan } from "@/lib/schema";
 import { CodeLensOverlay } from "./components/CodeLensOverlay";
+import { DynamicThreeScene } from "./components/DynamicThreeScene";
 import { FilmGrain } from "./components/FilmGrain";
 import { FirstPrinciplesScene } from "./components/FirstPrinciplesScene";
 import { HookScene } from "./components/HookScene";
@@ -63,6 +64,7 @@ const MainTimelineComposition: React.FC<CodePlaneCompositionProps> = ({
   const codeAct = plan.acts.find((a) => a.type === "code_lens");
   const insightAct = plan.acts.find((a) => a.type === "insight");
 
+  const activeActHasThree = Boolean(act.threeSceneCode);
   const activeActHasManim = Boolean(act.manimVideoUrl);
 
   const hookOpacity = (() => {
@@ -127,6 +129,30 @@ const MainTimelineComposition: React.FC<CodePlaneCompositionProps> = ({
   const sfxCues = useMemo(() => {
     const cues: Array<{ id: string; from: number; src: string; volume: number; dur: number }> = [];
     for (const a of plan.acts) {
+      if (a.threeSceneCode) {
+        // Subtle editorial chapter entrance whoosh + gentle beat accent chimes for AI-directed 3D chapters
+        cues.push({
+          id: `sfx-3d-enter-${a.id}`,
+          from: Math.max(0, a.startFrame),
+          src: "/audio/sfx-whoosh.wav",
+          volume: 0.14,
+          dur: 40,
+        });
+        a.beats.forEach((b, idx) => {
+          if (idx === 0) return;
+          cues.push({
+            id: `sfx-3d-beat-${a.id}-${idx}`,
+            from: Math.max(0, a.startFrame + b.startFrame + 4),
+            src:
+              a.type === "request_flow"
+                ? "/audio/sfx-chime.wav"
+                : "/audio/sfx-tick.wav",
+            volume: a.type === "request_flow" ? 0.16 : 0.12,
+            dur: a.type === "request_flow" ? 45 : 20,
+          });
+        });
+        continue;
+      }
       if (a.type === "architecture") {
         a.beats.forEach((b, idx) => {
           cues.push({
@@ -177,100 +203,100 @@ const MainTimelineComposition: React.FC<CodePlaneCompositionProps> = ({
 
   return (
     <AbsoluteFill style={{ backgroundColor: "#050811" }}>
-      {/* 1. Infinite Mathematical Coordinate Plane */}
-      <NumberPlane
-        camera={camera}
-        showFourierRibbon={hookOpacity}
-        gridOpacityScale={threeDStageOpacity > 0.05 ? 0.22 : 1}
-      />
+      {/* PRIMARY ENGINE (v2): Full AI-Directed 3D Three.js Remotion Stage */}
+      {activeActHasThree ? (
+        <DynamicThreeScene plan={plan} act={act} actLocalFrame={localFrame} />
+      ) : (
+        <>
+          {/* LEGACY ENGINE (Backwards-compatible for pre-3D cached library videos) */}
+          <NumberPlane
+            camera={camera}
+            showFourierRibbon={hookOpacity}
+            gridOpacityScale={threeDStageOpacity > 0.05 ? 0.22 : 1}
+          />
 
-      {/* 1A. 3D Perspective WebGL Architecture Stage (@remotion/three) */}
-      <ThreeDArchitectureStage
-        plan={plan}
-        camera={camera}
-        activeAct={act}
-        activeBeat={beat}
-        actLocalFrame={localFrame}
-        visibilityOpacity={threeDStageOpacity}
-      />
+          <ThreeDArchitectureStage
+            plan={plan}
+            camera={camera}
+            activeAct={act}
+            activeBeat={beat}
+            actLocalFrame={localFrame}
+            visibilityOpacity={threeDStageOpacity}
+          />
 
-      {/* 1B. Bespoke Manim CE Motion Clips */}
-      {plan.acts.map((a) =>
-        a.manimVideoUrl ? (
-          <Sequence
-            key={`manim-${a.id}`}
-            from={a.startFrame}
-            durationInFrames={a.durationInFrames}
-          >
-            <AbsoluteFill
-              style={{
-                backgroundColor: "#080D1A",
-                opacity: Math.min(
-                  clamp01((frame - a.startFrame) / 16),
-                  clamp01((a.startFrame + a.durationInFrames - frame) / 16)
-                ),
-              }}
-            >
-              <OffthreadVideo
-                src={resolveMedia(a.manimVideoUrl)}
-                muted
-                style={{
-                  width: "100%",
-                  height: "100%",
-                  objectFit: "cover",
-                }}
-              />
-            </AbsoluteFill>
-          </Sequence>
-        ) : null
+          {plan.acts.map((a) =>
+            a.manimVideoUrl ? (
+              <Sequence
+                key={`manim-${a.id}`}
+                from={a.startFrame}
+                durationInFrames={a.durationInFrames}
+              >
+                <AbsoluteFill
+                  style={{
+                    backgroundColor: "#080D1A",
+                    opacity: Math.min(
+                      clamp01((frame - a.startFrame) / 16),
+                      clamp01((a.startFrame + a.durationInFrames - frame) / 16)
+                    ),
+                  }}
+                >
+                  <OffthreadVideo
+                    src={resolveMedia(a.manimVideoUrl)}
+                    muted
+                    style={{
+                      width: "100%",
+                      height: "100%",
+                      objectFit: "cover",
+                    }}
+                  />
+                </AbsoluteFill>
+              </Sequence>
+            ) : null
+          )}
+
+          <LivingArchitectureGraph
+            plan={plan}
+            camera={camera}
+            activeAct={act}
+            activeBeat={beat}
+            actLocalFrame={localFrame}
+            visibilityOpacity={graphOpacity}
+            backgroundBlurPx={Math.max(codeOverlayOpacity, insightOpacity) * 4.5}
+          />
+
+          <HookScene
+            plan={plan}
+            opacity={hookOpacity}
+            actLocalFrame={hookAct ? Math.max(0, frame - hookAct.startFrame) : 0}
+          />
+
+          {useCasesAct && (
+            <UseCasesScene
+              plan={plan}
+              act={useCasesAct}
+              activeBeat={beat}
+              actLocalFrame={localFrame}
+              opacity={useCasesOpacity}
+            />
+          )}
+
+          {insightAct && (
+            <FirstPrinciplesScene
+              plan={plan}
+              act={insightAct}
+              actLocalFrame={localFrame}
+              opacity={insightOpacity}
+            />
+          )}
+
+          <CodeLensOverlay
+            plan={plan}
+            activeBeat={beat}
+            actLocalFrame={localFrame}
+            opacity={codeOverlayOpacity}
+          />
+        </>
       )}
-
-      {/* 2. Continuous Virtual-Camera Living Architecture & Request Trace World */}
-      <LivingArchitectureGraph
-        plan={plan}
-        camera={camera}
-        activeAct={act}
-        activeBeat={beat}
-        actLocalFrame={localFrame}
-        visibilityOpacity={graphOpacity}
-        backgroundBlurPx={Math.max(codeOverlayOpacity, insightOpacity) * 4.5}
-      />
-
-      {/* 3. Chapter 1: Why This Repo Exists (Hook) */}
-      <HookScene
-        plan={plan}
-        opacity={hookOpacity}
-        actLocalFrame={hookAct ? Math.max(0, frame - hookAct.startFrame) : 0}
-      />
-
-      {/* 4. Chapter 2: Real-World Use Cases */}
-      {useCasesAct && (
-        <UseCasesScene
-          plan={plan}
-          act={useCasesAct}
-          activeBeat={beat}
-          actLocalFrame={localFrame}
-          opacity={useCasesOpacity}
-        />
-      )}
-
-      {/* 5. Chapter 3: CS Fundamentals From First Principles */}
-      {insightAct && (
-        <FirstPrinciplesScene
-          plan={plan}
-          act={insightAct}
-          actLocalFrame={localFrame}
-          opacity={insightOpacity}
-        />
-      )}
-
-      {/* 6. Chapter 6: Guided Code Walkthrough (+ Docked 20% Minimap & RoughJS Chalk) */}
-      <CodeLensOverlay
-        plan={plan}
-        activeBeat={beat}
-        actLocalFrame={localFrame}
-        opacity={codeOverlayOpacity}
-      />
 
       {/* 7. Chrome-Free Editorial Captions, Top 2px Hairline & Takeaways */}
       <KineticCaptions

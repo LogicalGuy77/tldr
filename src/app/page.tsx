@@ -148,9 +148,9 @@ export default function LandingPage() {
                     {featured.repo.owner}/{featured.repo.name}
                   </h2>
                   <p className="mt-2 text-sm leading-relaxed text-soft">
-                    {featured.repo.architecturePattern} — 7-chapter
-                    first-principles lecture with 1080p Manim animations, live
-                    request trace, and verified source walkthrough.
+                    {featured.repo.architecturePattern} — custom first-principles
+                    lecture with full AI-directed 3D animations, live request
+                    trace, and verified source walkthrough.
                   </p>
                   <div className="mt-5 flex flex-wrap items-center gap-2.5 font-space text-xs font-bold text-ink">
                     <span className="inline-flex items-center gap-1.5 rounded-lg border-2 border-ink/25 bg-paper px-3 py-1">
@@ -225,11 +225,12 @@ export default function LandingPage() {
                 <Film className="h-5 w-5" />
               </div>
               <h3 className="font-display text-xl font-bold text-ink">
-                2. Living Manim + architecture
+                2. AI-directed 3D cinema
               </h3>
               <p className="mt-2 text-sm leading-relaxed text-soft">
-                Choreographs beat-locked 1080p Manim concept animations, a 2-row
-                architecture diagram, and word-synced narration in parallel.
+                Authors bespoke 3D Remotion scenes tailored to every chapter,
+                verifies zero box overlaps in 3D space, and locks word-synced
+                narration.
               </p>
             </div>
 

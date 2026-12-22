@@ -190,14 +190,22 @@ export const CinemaPlayer: React.FC<CinemaPlayerProps> = ({
     setInspectedNode(
       plan.architecture.nodes.find((n) => n.id === spot.nodeId) ?? null
     );
+    // Search all acts for either legacy spotlight_code or AI-directed custom_3d beat referencing this spotlight
+    for (const act of plan.acts) {
+      const beat = act.beats.find(
+        (b) =>
+          (b.action.kind === "spotlight_code" &&
+            b.action.spotlightId === spot.id) ||
+          (b.action.kind === "custom_3d" && b.action.spotlightId === spot.id)
+      );
+      if (beat) {
+        seekToFrame(introFrames + act.startFrame + beat.startFrame, true);
+        return;
+      }
+    }
     const codeAct = plan.acts.find((a) => a.type === "code_lens");
     if (codeAct) {
-      const beat = codeAct.beats.find(
-        (b) =>
-          b.action.kind === "spotlight_code" &&
-          b.action.spotlightId === spot.id
-      );
-      seekToFrame(introFrames + codeAct.startFrame + (beat?.startFrame ?? 0), true);
+      seekToFrame(introFrames + codeAct.startFrame, true);
     }
   }
 
@@ -205,6 +213,19 @@ export const CinemaPlayer: React.FC<CinemaPlayerProps> = ({
     setInspectedNode(node);
     const spot = plan.codeSpotlights.find((s) => s.nodeId === node.id) ?? null;
     setInspectedSpotlight(spot);
+
+    // Prefer custom_3d beat explicitly focusing this node
+    for (const act of plan.acts) {
+      const beat = act.beats.find(
+        (b) =>
+          b.action.kind === "custom_3d" &&
+          (b.action.focusNodeIds?.includes(node.id) ?? false)
+      );
+      if (beat) {
+        seekToFrame(introFrames + act.startFrame + beat.startFrame, false);
+        return;
+      }
+    }
 
     const flowAct = plan.acts.find((a) => a.type === "request_flow");
     const matchingHop = plan.requestHops.find(

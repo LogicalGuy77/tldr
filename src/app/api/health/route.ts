@@ -16,6 +16,7 @@ export async function GET() {
   return Response.json({
     status: "ok",
     service: "tldr;",
+    threeEngine: "ai-directed-three-v2",
     manimBackend,
     piper,
     supabaseStorage: isSupabaseStorageConfigured(),

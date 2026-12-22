@@ -617,12 +617,23 @@ export const LivingArchitectureGraph: React.FC<LivingArchitectureGraphProps> = (
             );
           })}
 
-          {/* 4. Focused Edge Verb Label (Rendered ABOVE nodes so it never clips behind boxes!) */}
+          {/* 4. Focused Edge Verb Label (Positioned cleanly outside node bounds so it never clips cards) */}
           {(() => {
             const labeledEdge = activeEdgeObj ?? recapEdgeObj;
             if (!labeledEdge) return null;
             const pts = getEdgePoints(labeledEdge, nodeMap);
             const mid = sampleSmoothEdge(pts, 0.5);
+            const fromNode = nodeMap.get(labeledEdge.from)?.layout;
+            const toNode = nodeMap.get(labeledEdge.to)?.layout;
+            const isShortHorizontal =
+              fromNode &&
+              toNode &&
+              Math.abs(fromNode.y - toNode.y) < 40 &&
+              Math.abs(fromNode.x - toNode.x) - (fromNode.width + toNode.width) / 2 < 240;
+            // Lift label cleanly above the card row if it sits in a tight horizontal gap
+            const labelCenterY = isShortHorizontal
+              ? Math.min(fromNode!.y - fromNode!.height / 2, toNode!.y - toNode!.height / 2) - 56
+              : mid.y - 24;
             const shortLabel =
               labeledEdge.label.length > 28
                 ? `${labeledEdge.label.slice(0, 26)}…`
@@ -630,19 +641,31 @@ export const LivingArchitectureGraph: React.FC<LivingArchitectureGraphProps> = (
             const pillW = Math.min(shortLabel.length * 8.6 + 26, 264);
             return (
               <g>
+                {isShortHorizontal && (
+                  <line
+                    x1={mid.x}
+                    y1={labelCenterY + 14}
+                    x2={mid.x}
+                    y2={mid.y - 8}
+                    stroke={B1B.yellow}
+                    strokeOpacity={0.55}
+                    strokeWidth={1.4}
+                    strokeDasharray="3 3"
+                  />
+                )}
                 <rect
                   x={mid.x - pillW / 2}
-                  y={mid.y - 36}
+                  y={labelCenterY - 13}
                   width={pillW}
                   height={26}
                   rx={7}
-                  fill="rgba(5, 8, 17, 0.95)"
+                  fill="rgba(5, 8, 17, 0.96)"
                   stroke={B1B.yellow}
                   strokeWidth={1.4}
                 />
                 <text
                   x={mid.x}
-                  y={mid.y - 19}
+                  y={labelCenterY + 4}
                   fill={B1B.yellow}
                   fontSize={13.5}
                   fontWeight={600}

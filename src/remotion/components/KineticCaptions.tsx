@@ -120,8 +120,11 @@ export const KineticCaptions: React.FC<KineticCaptionsProps> = ({
         </span>
       </div>
 
-      {/* Final Chapter Takeaways Strip (Only when fallback React Recap is active) */}
-      {activeAct.type === "recap" && !activeAct.manimVideoUrl && plan.takeaways.length > 0 && (
+      {/* Final Chapter Takeaways Strip (Only when legacy fallback React Recap is active) */}
+      {activeAct.type === "recap" &&
+        !activeAct.manimVideoUrl &&
+        !activeAct.threeSceneCode &&
+        plan.takeaways.length > 0 && (
         <div
           style={{
             position: "absolute",

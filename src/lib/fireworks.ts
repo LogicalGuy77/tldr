@@ -5,7 +5,7 @@ import { synthesizeAndSyncPlanAudio } from "./audio-sync";
 import { fetchRepository, type FetchedRepo } from "./github";
 import { verifyAndGroundArchitecture, type GroundedArchitecture } from "./grounding";
 import { computeArchitectureLayout } from "./layout";
-import { synthesizeManimClipsForPlan } from "./manim";
+import { synthesizeThreeScenesForPlan } from "./three-director";
 import {
   ArchitectPassSchema,
   DirectorPassSchema,
@@ -344,30 +344,14 @@ function buildPass2Prompts(
 
   const wordBudget =
     mode === "fast_60s"
-      ? "TOTAL script length: 220–270 words (~90–110 seconds spoken). Keep every sentence crystal clear, warm, and easy to follow on the first listen."
+      ? "TOTAL script length: 220–280 words (~90–115 seconds spoken) across 5 custom repo-tailored chapters (2–3 beats per chapter)."
       : mode === "full_cinema"
-      ? "TOTAL script length: 380–470 words (~2.5–3.2 minutes spoken). Teach patiently from first principles across all 7 chapters."
+      ? "TOTAL script length: 380–470 words (~2.5–3.2 minutes spoken) across 5–6 custom repo-tailored chapters."
       : mode === "deep_5m"
-      ? `TOTAL script length: 650–780 words (~4.5 to 5.5 MINUTES spoken — an unhurried visual mini-lecture across all 7 chapters!).
-Hit these per-chapter targets:
-- act_1 (hook / Why This Repo Exists, 2 beats): 85–105 words
-- act_2 (use_cases / Real-World Use Cases, 3 beats — one per use case!): 95–120 words
-- act_3 (insight / CS Fundamentals, 3 beats): 125–155 words
-- act_4 (architecture / Mapping to Real Modules, 3 beats): 110–135 words
-- act_5 (request_flow / Live Request Journey, 5–6 beats): 125–150 words
-- act_6 (code_lens / Guided Code Walkthrough, 3 beats): 110–135 words
-- act_7 (recap / Timeless Mental Model, 1–2 beats): 55–75 words`
-      : `TOTAL script length: 1,150–1,350 words (~8.5 to 10.5 MINUTES spoken — a calm, rich, full-length visual masterclass where ZERO concepts are rushed!).
-Hit these generous per-chapter targets so every single concept breathes naturally:
-- act_1 (hook / Why This Repo Exists, 3 beats): 140–170 words (~1.2 min). Paint the vivid real-world problem BEFORE this repo existed so the viewer genuinely feels why it had to be built.
-- act_2 (use_cases / Real-World Use Cases, 3 beats — one beat per use case, highlightIndex 0, 1, 2): 150–185 words (~1.3 min). Walk through all 3 real-world use cases with concrete examples.
-- act_3 (insight / CS Fundamentals From First Principles, 4 beats): 220–260 words (~1.8 min). Teach the foundational Computer Science principle patiently from scratch (naive bottleneck first, then the CS breakthrough) BEFORE mentioning a single source file.
-- act_4 (architecture / Mapping Theory to Real Modules, 4 beats): 185–220 words (~1.5 min). Connect each CS concept onto the real repository modules and edges cleanly.
-- act_5 (request_flow / Watching One Real Request End-to-End, 5–6 beats): 215–255 words (~1.8 min). Trace one concrete human example step by step (~40 words per hop) so the viewer watches every transformation calmly.
-- act_6 (code_lens / Guided Code Walkthrough, 3 beats): 190–230 words (~1.7 min — ~65–75 words per code file!). Explain what the highlighted lines actually do in plain English so a newcomer can read along comfortably.
-- act_7 (recap / The Timeless Mental Model, 2 beats): 85–110 words (~0.8 min). Zoom out and leave the viewer with the big CS mental model forever.`;
+      ? "TOTAL script length: 650–780 words (~4.5–5.5 minutes spoken) across 6 custom repo-tailored chapters (~100–140 words per chapter, 2–4 beats each)."
+      : "TOTAL script length: 1,100–1,350 words (~8–10 minutes spoken) across 6–7 custom repo-tailored chapters (~160–220 words per chapter, 3–5 beats each) so every idea breathes naturally.";
 
-  const system = `You are a Master CS Teacher & Visual Director turning a verified software architecture into a 7-Chapter FIRST-PRINCIPLES Masterclass Storyboard JSON.
+  const system = `You are a Master CS Teacher & Creative 3D Film Director designing an original, first-principles visual explainer storyboard JSON for a real GitHub repository.
 
 Voice & Style:
 ${toneGuide[tone]}
@@ -375,13 +359,24 @@ ${toneGuide[tone]}
 Pacing Target:
 ${wordBudget}
 
+YOU HAVE COMPLETE CREATIVE FREEDOM OVER THE CHAPTER STRUCTURE AND 3D VISUAL METAPHORS!
+Do NOT force every repository into a cookie-cutter template. Instead, invent 5 to 7 bespoke chapters tailored specifically to THIS repository's most interesting ideas, architecture, real-world execution flow, and verified code spotlights.
+
+Pedagogical Arc Guidelines (adapt chapter titles, order, and count organically to fit the repo):
+- Start by making the viewer FEEL the real-world problem this repo exists to solve (zero jargon or filenames at first).
+- Teach the core Computer Science intuition / mental model behind the breakthrough using a vivid, original 3D visual metaphor (e.g. 3D virtual memory shelves, 3D event broadcast trees, 3D packet routers, 3D compiler pipelines).
+- Show how the real grounded modules connect in 3D space and trace a concrete request end-to-end through them.
+- Include at least one dedicated guided walkthrough of the real verified \`codeSpotlights\` (referencing their exact \`spotlightId\` so our 3D engine displays the real syntax-highlighted source code on floating 3D glass monoliths!).
+- Close with a memorable 3D mental model recap tying everything together.
+
 You MUST output ONLY valid JSON matching:
 {
   "acts": [
     {
       "id": "act_1",
-      "type": "hook" | "use_cases" | "insight" | "architecture" | "request_flow" | "code_lens" | "recap",
-      "title": "Short Plain-English Chapter Title",
+      "type": "hook" | "use_cases" | "insight" | "architecture" | "request_flow" | "code_lens" | "recap" | "custom",
+      "title": "Bespoke Plain-English Chapter Title Tailored to This Repo",
+      "visualConcept": "2-3 vivid sentences directing the 3D Three.js animator: describe the exact 3D objects, spatial layout, motion metaphors, and 3D camera flythrough for this chapter!",
       "beats": [
         {
           "id": "beat_1_1",
@@ -391,45 +386,23 @@ You MUST output ONLY valid JSON matching:
             "targetId": "optional valid nodeId / edgeId / spotlightId",
             "zoom": 1.0
           },
-          "action": { ...one of the exact BeatAction shapes below... }
+          "action": {
+            "kind": "custom_3d",
+            "visualDirection": "Concrete 1-sentence 3D motion cue synchronized to this spoken beat (what appears, moves, morphs, glows, or where the 3D camera glides).",
+            "focusNodeIds": ["optional relevant grounded node IDs from the repo"],
+            "spotlightId": "optional exact spotlight ID from codeSpotlights when showing real code in this beat"
+          }
         }
       ]
     }
   ]
 }
 
-Exact 7 Chapters (IN THIS EXACT FIRST-PRINCIPLES TEACHING ORDER!):
-1. act_1 (type="hook", 2–3 beats — WHY DOES THIS REPO EXIST?):
-   - Introduce the real-world pain & purpose of the repo simply with ZERO jargon or filenames, ending on the core curiosity question.
-   action: { "kind": "hook_intro", "question": "...", "patternTag": "..." }
-   cameraTarget: { "mode": "overview", "zoom": 1.0 }
-2. act_2 (type="use_cases", 3 beats — REAL-WORLD USE CASES):
-   - Walk through the 3 grounded useCases one by one (Beat 1 uses highlightIndex: 0, Beat 2 uses highlightIndex: 1, Beat 3 uses highlightIndex: 2).
-   action: { "kind": "show_use_cases", "highlightIndex": 0 | 1 | 2 }
-   cameraTarget: { "mode": "insight", "zoom": 1.0 }
-3. act_3 (type="insight", 3–4 beats — CS FUNDAMENTALS FROM FIRST PRINCIPLES):
-   - First half of beats explain WHY the naive CS approach breaks down; second half reveal the CS fundamental breakthrough. Still ZERO filenames!
-   action: { "kind": "show_insight", "leftTitle": "...", "leftPoints": [...], "rightTitle": "...", "rightPoints": [...] }
-   cameraTarget: { "mode": "insight", "zoom": 1.0 }
-4. act_4 (type="architecture", 3–4 beats — MAPPING THE CS IDEA TO REAL MODULES):
-   - Connect the CS concept onto the real repository modules! Reveal all nodes progressively across Beats 1–(N-1) using { "kind": "reveal_nodes", "nodeIds": [...] }, and draw all connecting edges in the final beat using { "kind": "draw_edges", "edgeIds": [...] }.
-   cameraTarget: { "mode": "overview", "zoom": 1.0 }
-5. act_5 (type="request_flow", one beat per verified requestHop — 4 to 6 beats — WATCHING ONE REAL REQUEST):
-   - Walk a newcomer through one concrete user prompt step-by-step in plain English!
-   action: { "kind": "send_packet", "hopId": "exact hop id", "edgeId": "exact edge id", "payloadLabel": "...", "payloadBefore": "simple readable input", "payloadAfter": "simple readable output" }
-   cameraTarget: { "mode": "edge", "targetId": "exact edge id", "zoom": 1.07 }
-6. act_6 (type="code_lens", one beat per verified codeSpotlight — 2 to 3 beats — GUIDED CODE WALKTHROUGH):
-   - Zoom into the real source code and teach what the highlighted lines actually do in plain English ("Look at these lines right here...").
-   action: { "kind": "spotlight_code", "spotlightId": "exact spotlight id", "highlightStart": exactStartNum, "highlightEnd": exactEndNum, "callout": "simple teacher insight" }
-   cameraTarget: { "mode": "code", "targetId": "exact spotlight id", "zoom": 1.48 }
-7. act_7 (type="recap", 1–2 beats — THE TIMELESS MENTAL MODEL):
-   - Tie the codebase back to the Computer Science fundamental so the viewer remembers the big idea forever.
-   action: { "kind": "recap_pulse", "takeaways": [...] }
-   cameraTarget: { "mode": "overview", "zoom": 1.0 }
-
 CRITICAL RULES:
-- Use ONLY the exact node IDs, edge IDs, hop IDs, spotlight IDs, and verified line numbers provided in the grounded input below.
-- Speak like a warm teacher talking to a curious friend—never read raw Python/TypeScript type signatures aloud!`;
+- Use ONLY exact \`nodeId\`, \`edgeId\`, \`hopId\`, and \`spotlightId\` values from the grounded input below (never invent fake IDs or filenames).
+- When a chapter walks through verified source code, set \`type: "code_lens"\` and attach the matching \`spotlightId\` on each code beat (one beat per spotlight).
+- When a chapter traces a live end-to-end request, set \`type: "request_flow"\` and attach the relevant \`focusNodeIds\` on each beat.
+- Speak like a warm teacher talking to a curious friend—never read raw type signatures aloud!`;
 
   const groundedPayload = {
     repo: `${repo.ref.owner}/${repo.ref.repo}`,
@@ -471,7 +444,7 @@ CRITICAL RULES:
     takeaways: grounded.takeaways,
   };
 
-  const user = `Choreograph the 7-Chapter visual storyboard JSON from this verified engineering graph:\n\n${JSON.stringify(
+  const user = `Design a bespoke 5–7 chapter AI-directed 3D visual storyboard JSON from this verified engineering graph:\n\n${JSON.stringify(
     groundedPayload,
     null,
     2
@@ -544,6 +517,24 @@ function sanitizeDirectorPass(
             highlightStart: spot.highlightStart,
             highlightEnd: spot.highlightEnd,
             callout: action.callout || spot.callout,
+          },
+        };
+      }
+      if (action.kind === "custom_3d") {
+        const filteredNodes = (action.focusNodeIds ?? []).filter((id) =>
+          validNodeIds.has(id)
+        );
+        const validSpot =
+          action.spotlightId && spotById.has(action.spotlightId)
+            ? action.spotlightId
+            : undefined;
+        return {
+          ...beat,
+          action: {
+            kind: "custom_3d" as const,
+            visualDirection: action.visualDirection,
+            focusNodeIds: filteredNodes.length > 0 ? filteredNodes : undefined,
+            spotlightId: validSpot,
           },
         };
       }
@@ -662,6 +653,7 @@ function estimateInitialTimeline(director: DirectorPass): {
       id: rawAct.id,
       type: rawAct.type,
       title: rawAct.title,
+      visualConcept: rawAct.visualConcept,
       startFrame: actStart,
       durationInFrames,
       beats: timedBeats,
@@ -721,7 +713,7 @@ export async function generateVideoPlan(options: GeneratePlanOptions): Promise<V
 
   const repo = await fetchRepository(options.repoUrl);
   const ttsChoice: TtsProviderChoice = options.ttsProvider ?? "auto";
-  const cacheKey = `${repo.ref.owner}/${repo.ref.repo}@${repo.commitSha}:${repo.ref.subpath || ""}:${options.mode}:${options.tone}:${options.routingMode}:${ttsChoice}`;
+  const cacheKey = `${repo.ref.owner}/${repo.ref.repo}@${repo.commitSha}:${repo.ref.subpath || ""}:${options.mode}:${options.tone}:${options.routingMode}:${ttsChoice}:3d_v2`;
 
   if (!options.forceRefresh) {
     const cached = await getCachedPlan(cacheKey);
@@ -741,8 +733,8 @@ export async function generateVideoPlan(options: GeneratePlanOptions): Promise<V
   const releaseSlot = await acquireGenerationSlot((pos) => {
     emit({
       stage: "cartographer",
-      label: `Queued (#${pos} in line) — waiting for active video render to finish…`,
-      detail: "Single-concurrency protection active for stable 1080p Manim rendering",
+      label: `Queued (#${pos} in line) — waiting for active video generation to finish…`,
+      detail: "Single-concurrency protection active for stable 3D cinema generation",
     });
   });
 
@@ -821,10 +813,10 @@ export async function generateVideoPlan(options: GeneratePlanOptions): Promise<V
     elapsedMs: grounded.elapsedMs,
   });
 
-  // Stage 2C: Pass 2 — Visual Screenwriter & Beat Director
+  // Stage 2C: Pass 2 — Free-Form Visual Screenwriter & 3D Curriculum Director
   emit({
     stage: "director_pass",
-    label: "Choreographing 7-chapter visual storyboard & narration",
+    label: "Designing custom repo-tailored chapters & 3D storyboard",
     detail: `Fireworks ${pass2RequestedModel}`,
     model: pass2RequestedModel,
   });
@@ -841,7 +833,7 @@ export async function generateVideoPlan(options: GeneratePlanOptions): Promise<V
 
   emit({
     stage: "director_pass",
-    label: `7-Chapter storyboard choreographed (${pass2Res.data.acts.reduce((a, b) => a + b.beats.length, 0)} beats)`,
+    label: `${pass2Res.data.acts.length}-chapter custom storyboard choreographed (${pass2Res.data.acts.reduce((a, b) => a + b.beats.length, 0)} beats)`,
     detail: `Routed -> ${pass2Res.servedModel}`,
     model: pass2Res.servedModel,
     tokPerSec: pass2Res.tokPerSec,
@@ -950,14 +942,14 @@ export async function generateVideoPlan(options: GeneratePlanOptions): Promise<V
     });
   }
 
-  // Stage 4: Bespoke Manim CE Motion Animation Synthesis (Docker)
-  const manimStarted = Date.now();
+  // Stage 4: AI-Directed 3D Three.js Scene Synthesis + Node Camera-Projection Overlap Verification
+  const threeStarted = Date.now();
   emit({
     stage: "layout_assembly",
-    label: "Rendering bespoke Manim CE animations",
-    detail: "Choreographing beat-locked vector morphing scenes for Hook, Use Cases, CS Principles & Recap",
+    label: "Directing custom 3D Remotion scenes for every chapter",
+    detail: `Generating & mathematically overlap-checking ${finalPlan.acts.length} bespoke 3D Three.js chapters`,
   });
-  finalPlan = await synthesizeManimClipsForPlan(finalPlan, (msg) => {
+  finalPlan = await synthesizeThreeScenesForPlan(finalPlan, (msg) => {
     emit({
       stage: "layout_assembly",
       label: msg,
@@ -971,14 +963,12 @@ export async function generateVideoPlan(options: GeneratePlanOptions): Promise<V
     },
   };
   await saveProjectPlan(finalPlan);
-  const manimCount = finalPlan.acts.filter((a) => Boolean(a.manimVideoUrl)).length;
-  if (manimCount > 0) {
-    emit({
-      stage: "layout_assembly",
-      label: `Rendered ${manimCount} bespoke Manim CE motion chapters`,
-      elapsedMs: Date.now() - manimStarted,
-    });
-  }
+  const threeCount = finalPlan.acts.filter((a) => Boolean(a.threeSceneCode)).length;
+  emit({
+    stage: "layout_assembly",
+    label: `Verified ${threeCount} bespoke 3D Remotion chapters (zero overlaps)`,
+    elapsedMs: Date.now() - threeStarted,
+  });
 
   emit({
     stage: "complete",
