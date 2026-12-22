@@ -71,24 +71,42 @@ function setJob(projectId: string, patch: Partial<ExportJobStatus>): ExportJobSt
 }
 
 function scalePlanTo30Fps(plan: VideoPlan): VideoPlan {
-  if (plan.fps === 30) return plan;
+  const safeWidth = Math.max(2, Math.round(plan.width || 1920));
+  const safeHeight = Math.max(2, Math.round(plan.height || 1080));
+  if (plan.fps === 30) {
+    return {
+      ...plan,
+      width: safeWidth,
+      height: safeHeight,
+      totalDurationInFrames: Math.max(30, Math.round(plan.totalDurationInFrames)),
+    };
+  }
   const ratio = 30 / plan.fps;
   const scaleF = (f: number) => Math.max(0, Math.round(f * ratio));
+
+  const scaledActs = plan.acts.map((act) => ({
+    ...act,
+    startFrame: scaleF(act.startFrame),
+    durationInFrames: Math.max(15, scaleF(act.durationInFrames)),
+    beats: act.beats.map((b) => ({
+      ...b,
+      startFrame: scaleF(b.startFrame),
+      endFrame: Math.max(scaleF(b.startFrame) + 1, scaleF(b.endFrame)),
+    })),
+  }));
+
+  const maxActEnd = scaledActs.reduce(
+    (acc, a) => Math.max(acc, a.startFrame + a.durationInFrames),
+    30
+  );
 
   return {
     ...plan,
     fps: 30,
-    totalDurationInFrames: Math.max(30, scaleF(plan.totalDurationInFrames)),
-    acts: plan.acts.map((act) => ({
-      ...act,
-      startFrame: scaleF(act.startFrame),
-      durationInFrames: Math.max(15, scaleF(act.durationInFrames)),
-      beats: act.beats.map((b) => ({
-        ...b,
-        startFrame: scaleF(b.startFrame),
-        endFrame: Math.max(scaleF(b.startFrame) + 1, scaleF(b.endFrame)),
-      })),
-    })),
+    width: safeWidth,
+    height: safeHeight,
+    totalDurationInFrames: Math.max(maxActEnd, scaleF(plan.totalDurationInFrames)),
+    acts: scaledActs,
     captions: plan.captions.map((c) => ({
       ...c,
       startFrame: scaleF(c.startFrame),
@@ -236,21 +254,33 @@ async function processQueue(): Promise<void> {
         const outputLocation = getExportFilePath(projectId);
         await fs.mkdir(path.dirname(outputLocation), { recursive: true });
 
+        // Guarantee exact integer output dimensions for stitchFramesToVideo()
+        const twoThirdsW = composition.width * (2 / 3);
+        const twoThirdsH = composition.height * (2 / 3);
+        const exportScale =
+          Number.isInteger(twoThirdsW) &&
+          Number.isInteger(twoThirdsH) &&
+          twoThirdsW % 2 === 0 &&
+          twoThirdsH % 2 === 0
+            ? 2 / 3
+            : 1;
+
         setJob(projectId, {
           status: "rendering",
           progress: 10,
-          message: `Rendering ${composition.durationInFrames} frames at 720p30...`,
+          message: `Rendering ${composition.durationInFrames} frames at ${Math.round(composition.width * exportScale)}x${Math.round(composition.height * exportScale)}@30fps...`,
         });
 
-        // Memory-safe settings tuned for cloud containers (concurrency: 1, 720p, capped video cache)
+        // Memory-safe settings tuned for cloud containers (concurrency: 1, exact 1280x720 via 2/3, capped cache, WebGL swangle for 3D Remotion)
         await renderMedia({
           composition,
           serveUrl,
           codec: "h264",
           outputLocation,
           inputProps,
-          scale: 0.6667, // Crisp 1280x720 HD — matches Manim 720p30 1:1 & OOM-safe
+          scale: exportScale,
           concurrency: 1,
+          timeoutInMilliseconds: 90_000,
           offthreadVideoCacheSizeInBytes: 32 * 1024 * 1024,
           chromiumOptions: {
             disableWebSecurity: true,

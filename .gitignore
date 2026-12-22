@@ -7,6 +7,7 @@
 /.next/
 /out/
 /build
+/remotion-bundle/
 
 # Runtime generated projects, audio, and MP4 exports
 /data/

@@ -10,10 +10,12 @@
   },
   "dependencies": {
     "@dagrejs/dagre": "^1.1.4",
+    "@react-three/fiber": "^9.8.2",
     "@remotion/bundler": "^4.0.550",
     "@remotion/paths": "^4.0.550",
     "@remotion/player": "^4.0.550",
     "@remotion/renderer": "^4.0.550",
+    "@remotion/three": "^4.0.550",
     "@remotion/transitions": "^4.0.550",
     "elkjs": "^0.12.2",
     "lucide-react": "^0.475.0",
@@ -26,12 +28,14 @@
     "remotion": "^4.0.550",
     "roughjs": "^4.6.6",
     "shiki": "^3.2.1",
+    "three": "^0.188.0",
     "zod": "^3.24.2"
   },
   "devDependencies": {
     "@types/node": "^22.13.10",
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",
+    "@types/three": "^0.188.0",
     "autoprefixer": "^10.4.21",
     "postcss": "^8.5.3",
     "tailwindcss": "^3.4.17",

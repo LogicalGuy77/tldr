@@ -5,6 +5,7 @@ import { B1B, type CameraState } from "../theme";
 interface NumberPlaneProps {
   camera: CameraState;
   showFourierRibbon?: number; // 0..1 opacity during Act 1 Hook
+  gridOpacityScale?: number; // Softly dim flat 2D grid when 3D perspective stage is active
 }
 
 // Deterministic seeded particles (never Math.random() inside Remotion!)
@@ -28,6 +29,7 @@ const AMBIENT_MOTES = Array.from({ length: 28 }, (_, i) => {
 export const NumberPlane: React.FC<NumberPlaneProps> = ({
   camera,
   showFourierRibbon = 0,
+  gridOpacityScale = 1,
 }) => {
   const frame = useCurrentFrame();
 
@@ -75,6 +77,7 @@ export const NumberPlane: React.FC<NumberPlaneProps> = ({
         style={{
           position: "absolute",
           inset: 0,
+          opacity: gridOpacityScale,
           transform: `translate(${parallaxX}px, ${parallaxY}px) scale(${parallaxScale})`,
           transformOrigin: "960px 540px",
         }}

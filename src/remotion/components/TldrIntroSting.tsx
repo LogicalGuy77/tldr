@@ -2,6 +2,7 @@ import { evolvePath } from "@remotion/paths";
 import React from "react";
 import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import { B1B, clamp01, easeOutCubic } from "../theme";
+import { ThreeDIntroCanvas } from "./ThreeDIntroCanvas";
 
 interface TldrIntroStingProps {
   repoFullName: string;
@@ -52,20 +53,23 @@ export const TldrIntroSting: React.FC<TldrIntroStingProps> = ({ repoFullName }) 
         alignItems: "center",
       }}
     >
-      {/* Subtle Radial Ambient Glow */}
+      {/* Real-time 3D WebGL Sculptural Intro Stage (@remotion/three) */}
+      <ThreeDIntroCanvas />
+
+      {/* Subtle Radial Text-Contrast Backdrop Behind Lockup */}
       <div
         style={{
           position: "absolute",
-          width: 720,
-          height: 720,
+          width: 760,
+          height: 520,
           borderRadius: "50%",
           background:
-            "radial-gradient(circle, rgba(88, 196, 221, 0.13) 0%, rgba(15, 23, 42, 0.04) 48%, rgba(5, 8, 17, 0) 72%)",
-          transform: `scale(${0.82 + logoSpring * 0.22})`,
+            "radial-gradient(circle, rgba(5, 8, 17, 0.72) 0%, rgba(5, 8, 17, 0.36) 44%, rgba(5, 8, 17, 0) 74%)",
+          transform: `scale(${0.86 + logoSpring * 0.16})`,
         }}
       />
 
-      {/* Precision Self-Drawing Geometric Iris Rings */}
+      {/* Precision Self-Drawing Geometric Iris Hairlines (Harmonized with 3D Gyro Rings) */}
       <svg
         width={1920}
         height={1080}
@@ -77,8 +81,8 @@ export const TldrIntroSting: React.FC<TldrIntroStingProps> = ({ repoFullName }) 
             d={outerCircleD}
             fill="none"
             stroke={B1B.cyan}
-            strokeWidth={1.6}
-            strokeOpacity={0.55}
+            strokeWidth={1.2}
+            strokeOpacity={0.28}
             strokeDasharray={outerEvolved.strokeDasharray}
             strokeDashoffset={outerEvolved.strokeDashoffset}
           />
@@ -86,8 +90,8 @@ export const TldrIntroSting: React.FC<TldrIntroStingProps> = ({ repoFullName }) 
             d={innerCircleD}
             fill="none"
             stroke={B1B.yellow}
-            strokeWidth={1.2}
-            strokeOpacity={0.38}
+            strokeWidth={1.0}
+            strokeOpacity={0.22}
             strokeDasharray={innerEvolved.strokeDasharray}
             strokeDashoffset={innerEvolved.strokeDashoffset}
           />
@@ -101,7 +105,7 @@ export const TldrIntroSting: React.FC<TldrIntroStingProps> = ({ repoFullName }) 
           y2={566}
           stroke={B1B.cyan}
           strokeWidth={1.8}
-          strokeOpacity={0.75}
+          strokeOpacity={0.82}
         />
       </svg>
 

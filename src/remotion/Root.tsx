@@ -171,13 +171,16 @@ export const RemotionRoot: React.FC = () => {
       calculateMetadata={({ props }) => {
         const typed = props as unknown as CodePlaneCompositionProps;
         const p = typed.plan ?? FALLBACK_PLAN;
-        const fpsVal = p.fps || VIDEO_FPS;
+        const fpsVal = Math.max(1, Math.round(p.fps || VIDEO_FPS));
         const introFrames = Math.round(fpsVal * INTRO_STING_SEC);
         return {
-          durationInFrames: p.totalDurationInFrames + introFrames,
+          durationInFrames: Math.max(
+            1,
+            Math.round(p.totalDurationInFrames) + introFrames
+          ),
           fps: fpsVal,
-          width: p.width || VIDEO_WIDTH,
-          height: p.height || VIDEO_HEIGHT,
+          width: Math.max(2, Math.round(p.width || VIDEO_WIDTH)),
+          height: Math.max(2, Math.round(p.height || VIDEO_HEIGHT)),
         };
       }}
     />

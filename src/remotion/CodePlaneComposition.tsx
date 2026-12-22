@@ -17,6 +17,7 @@ import { HookScene } from "./components/HookScene";
 import { KineticCaptions } from "./components/KineticCaptions";
 import { LivingArchitectureGraph } from "./components/LivingArchitectureGraph";
 import { NumberPlane } from "./components/NumberPlane";
+import { ThreeDArchitectureStage } from "./components/ThreeDArchitectureStage";
 import { INTRO_STING_SEC, TldrIntroSting } from "./components/TldrIntroSting";
 import { UseCasesScene } from "./components/UseCasesScene";
 import { clamp01, computeContinuousCamera, findActiveActAndBeat } from "./theme";
@@ -167,10 +168,31 @@ const MainTimelineComposition: React.FC<CodePlaneCompositionProps> = ({
     return cues;
   }, [plan.acts]);
 
+  const threeDStageOpacity =
+    activeActHasManim || graphOpacity <= 0.01
+      ? 0
+      : act.type === "code_lens"
+      ? 0.55
+      : graphOpacity;
+
   return (
     <AbsoluteFill style={{ backgroundColor: "#050811" }}>
       {/* 1. Infinite Mathematical Coordinate Plane */}
-      <NumberPlane camera={camera} showFourierRibbon={hookOpacity} />
+      <NumberPlane
+        camera={camera}
+        showFourierRibbon={hookOpacity}
+        gridOpacityScale={threeDStageOpacity > 0.05 ? 0.22 : 1}
+      />
+
+      {/* 1A. 3D Perspective WebGL Architecture Stage (@remotion/three) */}
+      <ThreeDArchitectureStage
+        plan={plan}
+        camera={camera}
+        activeAct={act}
+        activeBeat={beat}
+        actLocalFrame={localFrame}
+        visibilityOpacity={threeDStageOpacity}
+      />
 
       {/* 1B. Bespoke Manim CE Motion Clips */}
       {plan.acts.map((a) =>
