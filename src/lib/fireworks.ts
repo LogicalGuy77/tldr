@@ -5,7 +5,7 @@ import { synthesizeAndSyncPlanAudio } from "./audio-sync";
 import { fetchRepository, type FetchedRepo } from "./github";
 import { verifyAndGroundArchitecture, type GroundedArchitecture } from "./grounding";
 import { computeArchitectureLayout } from "./layout";
-import { synthesizeThreeScenesForPlan } from "./three-director";
+import { synthesizeHybridVisualsForPlan } from "./hybrid-director";
 import {
   ArchitectPassSchema,
   DirectorPassSchema,
@@ -351,7 +351,7 @@ function buildPass2Prompts(
       ? "TOTAL script length: 650–780 words (~4.5–5.5 minutes spoken) across 6 custom repo-tailored chapters (~100–140 words per chapter, 2–4 beats each)."
       : "TOTAL script length: 1,100–1,350 words (~8–10 minutes spoken) across 6–7 custom repo-tailored chapters (~160–220 words per chapter, 3–5 beats each) so every idea breathes naturally.";
 
-  const system = `You are a Master CS Teacher & Creative 3D Film Director designing an original, first-principles visual explainer storyboard JSON for a real GitHub repository.
+  const system = `You are a Master CS Teacher & Creative Visual Director designing a crystal-clear, structured visual explainer storyboard JSON for a real GitHub repository.
 
 Voice & Style:
 ${toneGuide[tone]}
@@ -359,15 +359,14 @@ ${toneGuide[tone]}
 Pacing Target:
 ${wordBudget}
 
-YOU HAVE COMPLETE CREATIVE FREEDOM OVER THE CHAPTER STRUCTURE AND 3D VISUAL METAPHORS!
-Do NOT force every repository into a cookie-cutter template. Instead, invent 5 to 7 bespoke chapters tailored specifically to THIS repository's most interesting ideas, architecture, real-world execution flow, and verified code spotlights.
-
-Pedagogical Arc Guidelines (adapt chapter titles, order, and count organically to fit the repo):
-- Start by making the viewer FEEL the real-world problem this repo exists to solve (zero jargon or filenames at first).
-- Teach the core Computer Science intuition / mental model behind the breakthrough using a vivid, original 3D visual metaphor (e.g. 3D virtual memory shelves, 3D event broadcast trees, 3D packet routers, 3D compiler pipelines).
-- Show how the real grounded modules connect in 3D space and trace a concrete request end-to-end through them.
-- Include at least one dedicated guided walkthrough of the real verified \`codeSpotlights\` (referencing their exact \`spotlightId\` so our 3D engine displays the real syntax-highlighted source code on floating 3D glass monoliths!).
-- Close with a memorable 3D mental model recap tying everything together.
+INTELLIGENT HYBRID 2D + 3D STRUCTURE (CLARITY FIRST!):
+Design 5 to 6 tailored chapters for THIS repository and pick the single CLEAREST \`visualMode\` for each chapter:
+1. \`visualMode: "2d_motion"\` — **Crisp 1920x1080 2D Editorial Motion Graphics** (DEFAULT for explaining WHY the repo exists, real-world problems/analogies, before-vs-after comparisons, use cases, and final mental-model takeaways! Huge readable bars, slot diagrams, side-by-side comparisons, clean arrows — zero 3D distortion!).
+2. \`visualMode: "3d_showcase"\` — **Focused Sculptural 3D Showcase** (USE SELECTIVELY for ONLY 1, at most 2 chapters where true 3D volumetric/spatial depth genuinely makes the core Computer Science mechanism click — e.g. 3D PagedAttention memory blocks, 3D layered architecture stack, 3D tree broadcast! NEVER force 3D when 2D is clearer!).
+3. \`visualMode: "2d_architecture"\` — **Crisp 2D System Architecture & Live Request Flow** (REQUIRED for:
+   - Your Architecture chapter (\`type: "architecture"\`): reveal all grounded nodes progressively across Beats 1..(N-1) via \`{ "kind": "reveal_nodes", "nodeIds": [...] }\` and connect edges in the final beat via \`{ "kind": "draw_edges", "edgeIds": [...] }\`!
+   - Your Request Journey chapter (\`type: "request_flow"\`): one beat per verified \`requestHop\` using \`{ "kind": "send_packet", "hopId": "...", "edgeId": "...", "payloadLabel": "...", "payloadBefore": "...", "payloadAfter": "..." }\`!).
+4. \`visualMode: "2d_code"\` — **Crisp Full-Stage 2D Verified Code Walkthrough** (REQUIRED for your Code chapter (\`type: "code_lens"\`): one beat per verified \`codeSpotlight\` using \`{ "kind": "spotlight_code", "spotlightId": "...", "highlightStart": N, "highlightEnd": M, "callout": "..." }\` so viewers read real syntax-highlighted source code cleanly!).
 
 You MUST output ONLY valid JSON matching:
 {
@@ -375,33 +374,40 @@ You MUST output ONLY valid JSON matching:
     {
       "id": "act_1",
       "type": "hook" | "use_cases" | "insight" | "architecture" | "request_flow" | "code_lens" | "recap" | "custom",
+      "visualMode": "2d_motion" | "3d_showcase" | "2d_architecture" | "2d_code",
       "title": "Bespoke Plain-English Chapter Title Tailored to This Repo",
-      "visualConcept": "2-3 vivid sentences directing the 3D Three.js animator: describe the exact 3D objects, spatial layout, motion metaphors, and 3D camera flythrough for this chapter!",
+      "visualConcept": "2-3 concrete sentences describing the exact visual diagram, progressive steps, and clear labels to show for this chapter!",
       "beats": [
         {
           "id": "beat_1_1",
+          "headline": "Short 4-9 word plain-English takeaway headline shown while this beat is spoken",
           "narration": "Warm, simple, teacher-style spoken voiceover (NO markdown, NO brackets, NO ugly internal class signatures—explain simply so a newcomer immediately gets it!).",
           "cameraTarget": {
             "mode": "overview" | "node" | "edge" | "code" | "insight",
             "targetId": "optional valid nodeId / edgeId / spotlightId",
             "zoom": 1.0
           },
-          "action": {
-            "kind": "custom_3d",
-            "visualDirection": "Concrete 1-sentence 3D motion cue synchronized to this spoken beat (what appears, moves, morphs, glows, or where the 3D camera glides).",
-            "focusNodeIds": ["optional relevant grounded node IDs from the repo"],
-            "spotlightId": "optional exact spotlight ID from codeSpotlights when showing real code in this beat"
-          }
+          "action": { ...matching BeatAction for the chapter's visualMode... }
         }
       ]
     }
   ]
 }
 
+BeatAction Shapes:
+- For \`2d_motion\` and \`3d_showcase\` chapters:
+  \`{ "kind": "custom_3d", "visualDirection": "Concrete 1-sentence visual cue of what animates on screen during this exact spoken sentence", "focusNodeIds": [] }\`
+- For \`2d_architecture\` (\`type: "architecture"\`):
+  \`{ "kind": "reveal_nodes", "nodeIds": ["exact_node_id", ...] }\` and final beat \`{ "kind": "draw_edges", "edgeIds": ["exact_edge_id", ...] }\`
+- For \`2d_architecture\` (\`type: "request_flow"\`):
+  \`{ "kind": "send_packet", "hopId": "exact_hop_id", "edgeId": "exact_edge_id", "payloadLabel": "...", "payloadBefore": "readable input", "payloadAfter": "readable output" }\`
+- For \`2d_code\` (\`type: "code_lens"\`):
+  \`{ "kind": "spotlight_code", "spotlightId": "exact_spotlight_id", "highlightStart": exactStartNum, "highlightEnd": exactEndNum, "callout": "plain-English teacher explanation" }\`
+
 CRITICAL RULES:
-- Use ONLY exact \`nodeId\`, \`edgeId\`, \`hopId\`, and \`spotlightId\` values from the grounded input below (never invent fake IDs or filenames).
-- When a chapter walks through verified source code, set \`type: "code_lens"\` and attach the matching \`spotlightId\` on each code beat (one beat per spotlight).
-- When a chapter traces a live end-to-end request, set \`type: "request_flow"\` and attach the relevant \`focusNodeIds\` on each beat.
+- Use ONLY exact \`nodeId\`, \`edgeId\`, \`hopId\`, and \`spotlightId\` values from the grounded input below.
+- Include \`architecture\`, \`request_flow\`, and \`code_lens\` chapters alongside 2–3 custom concept/problem/recap chapters (total 5–6 chapters).
+- Keep \`3d_showcase\` strictly to 1 (at most 2) chapters where 3D truly adds intuition — use crisp \`2d_motion\` everywhere else!
 - Speak like a warm teacher talking to a curious friend—never read raw type signatures aloud!`;
 
   const groundedPayload = {
@@ -444,7 +450,7 @@ CRITICAL RULES:
     takeaways: grounded.takeaways,
   };
 
-  const user = `Design a bespoke 5–7 chapter AI-directed 3D visual storyboard JSON from this verified engineering graph:\n\n${JSON.stringify(
+  const user = `Design a crystal-clear 5–6 chapter hybrid 2D + 3D visual storyboard JSON from this verified engineering graph:\n\n${JSON.stringify(
     groundedPayload,
     null,
     2
@@ -521,6 +527,38 @@ function sanitizeDirectorPass(
         };
       }
       if (action.kind === "custom_3d") {
+        // Ensure request_flow and code_lens chapters always drive crisp 2D packet/code animations
+        if (act.type === "request_flow" && grounded.requestHops.length > 0) {
+          const hop = grounded.requestHops[idx % grounded.requestHops.length];
+          return {
+            ...beat,
+            cameraTarget: { mode: "edge" as const, targetId: hop.edgeId, zoom: 1.07 },
+            action: {
+              kind: "send_packet" as const,
+              hopId: hop.id,
+              edgeId: hop.edgeId,
+              payloadLabel: hop.label,
+              payloadBefore: hop.payloadBefore,
+              payloadAfter: hop.payloadAfter,
+            },
+          };
+        }
+        if (act.type === "code_lens" && grounded.codeSpotlights.length > 0) {
+          const spot =
+            (action.spotlightId ? spotById.get(action.spotlightId) : undefined) ??
+            grounded.codeSpotlights[idx % grounded.codeSpotlights.length];
+          return {
+            ...beat,
+            cameraTarget: { mode: "code" as const, targetId: spot.id, zoom: 1.48 },
+            action: {
+              kind: "spotlight_code" as const,
+              spotlightId: spot.id,
+              highlightStart: spot.highlightStart,
+              highlightEnd: spot.highlightEnd,
+              callout: spot.callout,
+            },
+          };
+        }
         const filteredNodes = (action.focusNodeIds ?? []).filter((id) =>
           validNodeIds.has(id)
         );
@@ -629,6 +667,7 @@ function estimateInitialTimeline(director: DirectorPass): {
       timedBeats.push({
         id: beat.id,
         narration: beat.narration.trim(),
+        headline: beat.headline?.trim(),
         startFrame: beatStart,
         endFrame: beatEnd,
         cameraTarget: beat.cameraTarget,
@@ -653,6 +692,7 @@ function estimateInitialTimeline(director: DirectorPass): {
       id: rawAct.id,
       type: rawAct.type,
       title: rawAct.title,
+      visualMode: rawAct.visualMode,
       visualConcept: rawAct.visualConcept,
       startFrame: actStart,
       durationInFrames,
@@ -713,7 +753,7 @@ export async function generateVideoPlan(options: GeneratePlanOptions): Promise<V
 
   const repo = await fetchRepository(options.repoUrl);
   const ttsChoice: TtsProviderChoice = options.ttsProvider ?? "auto";
-  const cacheKey = `${repo.ref.owner}/${repo.ref.repo}@${repo.commitSha}:${repo.ref.subpath || ""}:${options.mode}:${options.tone}:${options.routingMode}:${ttsChoice}:3d_v2`;
+  const cacheKey = `${repo.ref.owner}/${repo.ref.repo}@${repo.commitSha}:${repo.ref.subpath || ""}:${options.mode}:${options.tone}:${options.routingMode}:${ttsChoice}:hybrid_v3`;
 
   if (!options.forceRefresh) {
     const cached = await getCachedPlan(cacheKey);
@@ -942,14 +982,14 @@ export async function generateVideoPlan(options: GeneratePlanOptions): Promise<V
     });
   }
 
-  // Stage 4: AI-Directed 3D Three.js Scene Synthesis + Node Camera-Projection Overlap Verification
-  const threeStarted = Date.now();
+  // Stage 4: Hybrid 2D + 3D Visual Director + Node Exact Overlap Verification
+  const visualStarted = Date.now();
   emit({
     stage: "layout_assembly",
-    label: "Directing custom 3D Remotion scenes for every chapter",
-    detail: `Generating & mathematically overlap-checking ${finalPlan.acts.length} bespoke 3D Three.js chapters`,
+    label: "Directing hybrid 2D editorial & 3D showcase scenes",
+    detail: `Choosing optimal 2D/3D visuals across ${finalPlan.acts.length} chapters with automated overlap checks`,
   });
-  finalPlan = await synthesizeThreeScenesForPlan(finalPlan, (msg) => {
+  finalPlan = await synthesizeHybridVisualsForPlan(finalPlan, (msg) => {
     emit({
       stage: "layout_assembly",
       label: msg,
@@ -963,11 +1003,12 @@ export async function generateVideoPlan(options: GeneratePlanOptions): Promise<V
     },
   };
   await saveProjectPlan(finalPlan);
+  const twoDCount = finalPlan.acts.filter((a) => Boolean(a.twoDSceneCode)).length;
   const threeCount = finalPlan.acts.filter((a) => Boolean(a.threeSceneCode)).length;
   emit({
     stage: "layout_assembly",
-    label: `Verified ${threeCount} bespoke 3D Remotion chapters (zero overlaps)`,
-    elapsedMs: Date.now() - threeStarted,
+    label: `Verified ${twoDCount} crisp 2D motion + ${threeCount} focused 3D showcase chapters (zero overlaps)`,
+    elapsedMs: Date.now() - visualStarted,
   });
 
   emit({

@@ -44,20 +44,20 @@ const MODE_OPTIONS: Array<{
     id: "masterclass_10m",
     title: "Masterclass",
     duration: "~8–10 min",
-    desc: "Custom repo-tailored chapters with full AI-directed 3D Remotion animations and verified 3D code walkthrough.",
+    desc: "Custom repo-tailored chapters intelligently blending crisp 2D motion diagrams, focused 3D showcases, and full-stage code walkthroughs.",
     badge: "Recommended",
   },
   {
     id: "deep_5m",
     title: "Deep Dive",
     duration: "~5 min",
-    desc: "Focused 6-chapter AI-directed 3D architectural breakdown with crisp narration pacing.",
+    desc: "Focused 6-chapter hybrid 2D + 3D architectural breakdown with crisp narration pacing.",
   },
   {
     id: "fast_60s",
     title: "Quick Brief",
     duration: "~90 sec",
-    desc: "Fast 5-chapter 3D visual overview of the core idea, architecture, and key source code.",
+    desc: "Fast 5-chapter visual overview switching cleanly between 2D diagrams, 3D intuition, and real code.",
   },
 ];
 
@@ -250,8 +250,9 @@ function CreateStudioContent() {
         </h1>
         <p className="mt-2 text-sm text-soft">
           Choose a public GitHub repository and pacing style. We map the
-          codebase, direct custom 3D Remotion scenes for every chapter with
-          automated overlap checks, and sync studio narration.
+          codebase, intelligently switch between crisp 2D editorial diagrams and
+          focused 3D showcases with automated overlap checks, and sync studio
+          narration.
         </p>
       </div>
 

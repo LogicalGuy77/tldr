@@ -11,6 +11,7 @@ import {
 } from "remotion";
 import type { ArchEdge, ArchNode, VideoPlan } from "@/lib/schema";
 import { CodeLensOverlay } from "./components/CodeLensOverlay";
+import { Dynamic2DScene } from "./components/Dynamic2DScene";
 import { DynamicThreeScene } from "./components/DynamicThreeScene";
 import { FilmGrain } from "./components/FilmGrain";
 import { FirstPrinciplesScene } from "./components/FirstPrinciplesScene";
@@ -64,8 +65,10 @@ const MainTimelineComposition: React.FC<CodePlaneCompositionProps> = ({
   const codeAct = plan.acts.find((a) => a.type === "code_lens");
   const insightAct = plan.acts.find((a) => a.type === "insight");
 
+  const activeActHasTwoD = Boolean(act.twoDSceneCode);
   const activeActHasThree = Boolean(act.threeSceneCode);
   const activeActHasManim = Boolean(act.manimVideoUrl);
+  const isCustomVisualAct = activeActHasTwoD || activeActHasThree;
 
   const hookOpacity = (() => {
     if (!hookAct || hookAct.manimVideoUrl) return 0;
@@ -84,13 +87,12 @@ const MainTimelineComposition: React.FC<CodePlaneCompositionProps> = ({
   })();
 
   const graphOpacity = (() => {
-    if (!archAct) return 1;
-    if (activeActHasManim) return 0;
-    if (frame < archAct.startFrame - 12) return 0;
-    const enter = clamp01((frame - (archAct.startFrame - 12)) / 26);
-    if (act.type === "code_lens") return enter * 0.22;
-    if (act.type === "insight" || act.type === "use_cases") return 0;
-    return enter;
+    if (activeActHasManim || isCustomVisualAct) return 0;
+    if (!archAct) return act.type === "code_lens" ? 0.22 : 1;
+    if (act.type === "code_lens") return 0.22;
+    if (act.type === "insight" || act.type === "use_cases" || act.type === "hook") return 0;
+    if (frame < archAct.startFrame - 12 && act.type !== "request_flow") return 0;
+    return clamp01((frame - Math.max(0, archAct.startFrame - 12)) / 22) || 1;
   })();
 
   const codeOverlayOpacity = (() => {
@@ -129,10 +131,9 @@ const MainTimelineComposition: React.FC<CodePlaneCompositionProps> = ({
   const sfxCues = useMemo(() => {
     const cues: Array<{ id: string; from: number; src: string; volume: number; dur: number }> = [];
     for (const a of plan.acts) {
-      if (a.threeSceneCode) {
-        // Subtle editorial chapter entrance whoosh + gentle beat accent chimes for AI-directed 3D chapters
+      if (a.twoDSceneCode || a.threeSceneCode) {
         cues.push({
-          id: `sfx-3d-enter-${a.id}`,
+          id: `sfx-scene-enter-${a.id}`,
           from: Math.max(0, a.startFrame),
           src: "/audio/sfx-whoosh.wav",
           volume: 0.14,
@@ -141,13 +142,13 @@ const MainTimelineComposition: React.FC<CodePlaneCompositionProps> = ({
         a.beats.forEach((b, idx) => {
           if (idx === 0) return;
           cues.push({
-            id: `sfx-3d-beat-${a.id}-${idx}`,
+            id: `sfx-scene-beat-${a.id}-${idx}`,
             from: Math.max(0, a.startFrame + b.startFrame + 4),
             src:
               a.type === "request_flow"
                 ? "/audio/sfx-chime.wav"
                 : "/audio/sfx-tick.wav",
-            volume: a.type === "request_flow" ? 0.16 : 0.12,
+            volume: a.type === "request_flow" ? 0.16 : 0.11,
             dur: a.type === "request_flow" ? 45 : 20,
           });
         });
@@ -194,8 +195,10 @@ const MainTimelineComposition: React.FC<CodePlaneCompositionProps> = ({
     return cues;
   }, [plan.acts]);
 
+  // Only show subtle background 3D stage on legacy non-hybrid videos (keep hybrid 2d_architecture/2d_code razor-clean 2D!)
+  const isHybridPlan = plan.acts.some((a) => Boolean(a.visualMode || a.twoDSceneCode));
   const threeDStageOpacity =
-    activeActHasManim || graphOpacity <= 0.01
+    isHybridPlan || activeActHasManim || isCustomVisualAct || graphOpacity <= 0.01
       ? 0
       : act.type === "code_lens"
       ? 0.55
@@ -203,12 +206,14 @@ const MainTimelineComposition: React.FC<CodePlaneCompositionProps> = ({
 
   return (
     <AbsoluteFill style={{ backgroundColor: "#050811" }}>
-      {/* PRIMARY ENGINE (v2): Full AI-Directed 3D Three.js Remotion Stage */}
-      {activeActHasThree ? (
+      {/* HYBRID ENGINE (v3): Intelligent per-chapter switching between Crisp 2D Motion & Focused 3D Showcase */}
+      {activeActHasTwoD ? (
+        <Dynamic2DScene plan={plan} act={act} actLocalFrame={localFrame} />
+      ) : activeActHasThree ? (
         <DynamicThreeScene plan={plan} act={act} actLocalFrame={localFrame} />
       ) : (
         <>
-          {/* LEGACY ENGINE (Backwards-compatible for pre-3D cached library videos) */}
+          {/* CRISP 2D ARCHITECTURE, LIVE REQUEST FLOW, FULL-STAGE SHIKI CODE & LEGACY SCENES */}
           <NumberPlane
             camera={camera}
             showFourierRibbon={hookOpacity}

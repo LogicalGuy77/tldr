@@ -415,17 +415,16 @@ export function createTldr3DKit(
       const slab = new threeLib.Mesh(new threeLib.BoxGeometry(w, h, d), bodyMat);
       group.add(slab);
 
-      // Luminous 3D Rim Wireframe Accent
-      const rimMat = new threeLib.MeshBasicMaterial({
+      // Clean 12-edge outer border (EdgesGeometry — NEVER draws diagonal triangles across card face!)
+      const rimBoxGeo = new threeLib.BoxGeometry(w + 0.03, h + 0.03, d + 0.02);
+      const rimEdgesGeo = new threeLib.EdgesGeometry(rimBoxGeo);
+      rimBoxGeo.dispose();
+      const rimMat = new threeLib.LineBasicMaterial({
         color,
-        wireframe: true,
         transparent: true,
-        opacity: 0.34,
+        opacity: 0.55,
       });
-      const rim = new threeLib.Mesh(
-        new threeLib.BoxGeometry(w + 0.03, h + 0.03, d + 0.02),
-        rimMat
-      );
+      const rim = new threeLib.LineSegments(rimEdgesGeo, rimMat);
       group.add(rim);
 
       // Crisp 2x HiDPI Front Texture Face (mipmapped for zero minification aliasing)
@@ -1067,9 +1066,9 @@ export function createTldr3DKit(
 
       const cells: Array<{
         mesh: THREE.Mesh;
-        wire: THREE.Mesh;
+        wire: THREE.LineSegments;
         mat: THREE.MeshStandardMaterial;
-        wireMat: THREE.MeshBasicMaterial;
+        wireMat: THREE.LineBasicMaterial;
         basePos: THREE.Vector3;
       }> = [];
 
@@ -1090,20 +1089,19 @@ export function createTldr3DKit(
               transparent: true,
               opacity: 0.85,
             });
-            const mesh = new threeLib.Mesh(
-              new threeLib.BoxGeometry(size, size, size),
-              mat
-            );
-            const wireMat = new threeLib.MeshBasicMaterial({
+            const boxGeo = new threeLib.BoxGeometry(size, size, size);
+            const mesh = new threeLib.Mesh(boxGeo, mat);
+            const wireMat = new threeLib.LineBasicMaterial({
               color: fillColor,
-              wireframe: true,
               transparent: true,
-              opacity: 0.45,
+              opacity: 0.55,
             });
-            const wire = new threeLib.Mesh(
-              new threeLib.BoxGeometry(size * 1.03, size * 1.03, size * 1.03),
+            const wireBox = new threeLib.BoxGeometry(size * 1.02, size * 1.02, size * 1.02);
+            const wire = new threeLib.LineSegments(
+              new threeLib.EdgesGeometry(wireBox),
               wireMat
             );
+            wireBox.dispose();
             const px = c * step - offsetX;
             const py = offsetY - r * step;
             const pz = l * step - offsetZ;
@@ -1177,15 +1175,16 @@ export function createTldr3DKit(
           roughness: 0.35,
         })
       );
-      const trackWire = new threeLib.Mesh(
-        new threeLib.BoxGeometry(w + 0.02, barH + 0.02, barD + 0.02),
-        new threeLib.MeshBasicMaterial({
-          color: "#334155",
-          wireframe: true,
+      const trackWireBox = new threeLib.BoxGeometry(w + 0.02, barH + 0.02, barD + 0.02);
+      const trackWire = new threeLib.LineSegments(
+        new threeLib.EdgesGeometry(trackWireBox),
+        new threeLib.LineBasicMaterial({
+          color: "#475569",
           transparent: true,
-          opacity: 0.45,
+          opacity: 0.65,
         })
       );
+      trackWireBox.dispose();
       group.add(track, trackWire);
 
       // Volumetric glowing fill bar
@@ -1201,21 +1200,27 @@ export function createTldr3DKit(
       );
       group.add(fill);
 
-      // Crisp label plane cleanly above the 3D bar
+      // Crisp label plane cleanly above the 3D bar (guaranteed zero left/right collision)
       const tex = makeCanvasTexture(
-        Math.round(w * 240),
+        Math.round(w * 280),
         120,
         (c, cw, ch) => {
           c.clearRect(0, 0, cw, ch);
-          c.font = "700 32px 'JetBrains Mono', monospace";
-          c.fillStyle = "#CBD5E1";
-          c.textAlign = "left";
-          c.fillText(cfg.label.slice(0, 26), 8, ch - 26);
+          c.font = "700 30px 'JetBrains Mono', monospace";
+          let rightReserved = 0;
           if (cfg.valueText) {
             c.fillStyle = color;
             c.textAlign = "right";
-            c.fillText(cfg.valueText.slice(0, 18), cw - 8, ch - 26);
+            const valStr = wrapCanvasText(c, cfg.valueText, cw * 0.44, 1)[0] ?? cfg.valueText;
+            rightReserved = c.measureText(valStr).width + 24;
+            c.fillText(valStr, cw - 8, ch - 26);
           }
+          c.fillStyle = "#CBD5E1";
+          c.textAlign = "left";
+          const lblStr =
+            wrapCanvasText(c, cfg.label, Math.max(120, cw - rightReserved - 16), 1)[0] ??
+            cfg.label;
+          c.fillText(lblStr, 8, ch - 26);
         },
         headless
       );

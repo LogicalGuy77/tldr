@@ -120,6 +120,16 @@ export const DynamicThreeScene: React.FC<DynamicThreeSceneProps> = ({
   const fadeOut = clamp01((act.durationInFrames - actLocalFrame) / fadeFrames);
   const opacity = Math.min(fadeIn, fadeOut);
 
+  // Find active beat for clean editorial HUD headline overlay
+  let activeBeat = act.beats[act.beats.length - 1] ?? act.beats[0];
+  for (const b of act.beats) {
+    if (actLocalFrame >= b.startFrame && actLocalFrame < b.endFrame) {
+      activeBeat = b;
+      break;
+    }
+  }
+  const hudHeadline = activeBeat?.headline?.trim() || act.title;
+
   return (
     <AbsoluteFill style={{ backgroundColor: "#050811", opacity }}>
       <WebGLBoundary>
@@ -149,6 +159,51 @@ export const DynamicThreeScene: React.FC<DynamicThreeSceneProps> = ({
           />
         </ThreeCanvas>
       </WebGLBoundary>
+
+      {/* Clean Editorial 2D HUD Headline Bar so every 3D scene has immediate topical clarity */}
+      <div
+        style={{
+          position: "absolute",
+          top: 64,
+          left: "50%",
+          transform: "translateX(-50%)",
+          maxWidth: 1320,
+          padding: "8px 26px",
+          borderBottom: "1px solid rgba(88, 196, 221, 0.35)",
+          backgroundColor: "rgba(5, 8, 17, 0.72)",
+          display: "flex",
+          alignItems: "center",
+          gap: 14,
+          pointerEvents: "none",
+        }}
+      >
+        <span
+          style={{
+            fontFamily: "var(--font-mono), monospace",
+            fontSize: 13,
+            fontWeight: 700,
+            letterSpacing: "0.1em",
+            textTransform: "uppercase",
+            color: "#58C4DD",
+            flexShrink: 0,
+          }}
+        >
+          3D VIEW
+        </span>
+        <span
+          style={{
+            fontFamily: "var(--font-serif), Georgia, serif",
+            fontSize: 28,
+            fontWeight: 600,
+            color: "#F8FAFC",
+            whiteSpace: "nowrap",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+          }}
+        >
+          {hudHeadline}
+        </span>
+      </div>
     </AbsoluteFill>
   );
 };

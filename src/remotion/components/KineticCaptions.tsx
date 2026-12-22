@@ -124,6 +124,7 @@ export const KineticCaptions: React.FC<KineticCaptionsProps> = ({
       {activeAct.type === "recap" &&
         !activeAct.manimVideoUrl &&
         !activeAct.threeSceneCode &&
+        !activeAct.twoDSceneCode &&
         plan.takeaways.length > 0 && (
         <div
           style={{

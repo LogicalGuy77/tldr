@@ -149,8 +149,8 @@ export default function LandingPage() {
                   </h2>
                   <p className="mt-2 text-sm leading-relaxed text-soft">
                     {featured.repo.architecturePattern} — custom first-principles
-                    lecture with full AI-directed 3D animations, live request
-                    trace, and verified source walkthrough.
+                    lecture combining crisp 2D editorial diagrams, focused 3D
+                    showcases, live request trace, and verified code walkthrough.
                   </p>
                   <div className="mt-5 flex flex-wrap items-center gap-2.5 font-space text-xs font-bold text-ink">
                     <span className="inline-flex items-center gap-1.5 rounded-lg border-2 border-ink/25 bg-paper px-3 py-1">
@@ -225,12 +225,12 @@ export default function LandingPage() {
                 <Film className="h-5 w-5" />
               </div>
               <h3 className="font-display text-xl font-bold text-ink">
-                2. AI-directed 3D cinema
+                2. Intelligent 2D + 3D cinema
               </h3>
               <p className="mt-2 text-sm leading-relaxed text-soft">
-                Authors bespoke 3D Remotion scenes tailored to every chapter,
-                verifies zero box overlaps in 3D space, and locks word-synced
-                narration.
+                Switches cleanly between crystal-clear 2D diagrams, full-stage
+                code walkthroughs, and purposeful 3D showcases with automated
+                overlap checks.
               </p>
             </div>
 

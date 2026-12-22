@@ -241,9 +241,18 @@ export const BeatActionSchema = z.discriminatedUnion("kind", [
 ]);
 export type BeatAction = z.infer<typeof BeatActionSchema>;
 
+export const VisualModeSchema = z.enum([
+  "2d_motion",
+  "2d_architecture",
+  "2d_code",
+  "3d_showcase",
+]);
+export type VisualMode = z.infer<typeof VisualModeSchema>;
+
 export const BeatSchema = z.object({
   id: z.string(),
   narration: z.string(),
+  headline: z.string().optional(),
   startFrame: z.number().int().nonnegative(),
   endFrame: z.number().int().positive(),
   cameraTarget: CameraTargetSchema,
@@ -267,7 +276,9 @@ export const ActSchema = z.object({
   id: z.string(),
   type: ActTypeSchema,
   title: z.string(),
+  visualMode: VisualModeSchema.optional(),
   visualConcept: z.string().optional(),
+  twoDSceneCode: z.string().optional(),
   threeSceneCode: z.string().optional(),
   audioUrl: z.string().optional(),
   audioDurationSec: z.number().optional(),
@@ -403,6 +414,7 @@ export type ArchitectPass = z.infer<typeof ArchitectPassSchema>;
 export const DirectorBeatInputSchema = z.object({
   id: z.string(),
   narration: z.string(),
+  headline: z.string().optional(),
   cameraTarget: CameraTargetSchema,
   action: BeatActionSchema,
 });
@@ -411,6 +423,7 @@ export const DirectorActInputSchema = z.object({
   id: z.string(),
   type: ActTypeSchema.default("custom"),
   title: z.string(),
+  visualMode: VisualModeSchema.optional(),
   visualConcept: z.string().optional(),
   beats: z.array(DirectorBeatInputSchema).min(1).max(8),
 });

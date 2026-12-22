@@ -121,19 +121,21 @@ PRE-BUILT \`kit\` 3D VISUAL TOOLKIT (HiDPI crisp typography + PBR metallic glass
   - \`kit.setCamera(camera, [x, y, z], [lx, ly, lz])\`
   - \`kit.lerpCamera(camera, [{ t: 0, pos: [0, 2.0, 13], lookAt: [0, 0.3, 0] }, ...], ctx.timeSec)\`
 
-CRITICAL 3D VISUAL TASTE & ZERO-OVERLAP RULES (OUR VERIFIER CHECKS EVERY BEAT MATHEMATICALLY!):
-1. **MAKE IT GENUINELY, UNMISTAKABLY 3D (NOT A FLAT 2D SLIDE!)**:
-   - Place elements in real 3D depth: curved semi-circular arcs in Z (e.g., outer elements forward at \`z = +0.8\` angled inward \`rotation.y = ±0.22\`, center at \`z = -0.8\`), stacked volumetric 3D cube grids, rising 3D server/engine towers, high-arcing 3D glowing \`curvedBeam\` splines, orbiting \`gyroSculpture\` cores, and continuous smooth 3D camera orbits/dollies via \`kit.lerpCamera\`!
-   - Always include gentle continuous orbital camera drift (e.g. subtle sinusoidal X/Y sway or smooth beat-to-beat camera swoops) so the perspective parallax is unmistakable in every second of video!
+CRITICAL 3D CLARITY & ZERO-OVERLAP RULES (OUR VERIFIER CHECKS EVERY BEAT MATHEMATICALLY!):
+1. **CLARITY FIRST — SCULPTURAL, SIMPLE, UNMISTAKABLY READABLE 3D (NO CHAOS!)**:
+   - This chapter was specifically chosen for **3D Showcase** because spatial/volumetric depth makes the CS concept click (e.g. 3D KV-cache memory cube blocks, 3D layered stack, 3D tree broadcast).
+   - **MAX 3 TO 4 HERO FOCAL ELEMENTS** visible on screen at any moment! Never scatter 10 tiny boxes across a dark void or tangle spaghetti tubes across text!
+   - **DO NOT draw \`kit.titleBanner(...)\` at the top** — a crisp 2D editorial HUD bar ALREADY displays the chapter/beat headline cleanly at the top of the frame! Use the full center stage (\`y ∈ [-1.1, +2.2]\`) for your large, clear 3D visual model!
+   - Keep camera angles **clean, gentle, and mostly front-facing** (camera X within \`[-2.6, +2.6]\`, camera Y within \`[1.2, 2.8]\`, camera Z around \`[10.2, 12.8]\`, looking at \`[0, 0.1, 0]\`) so every label stays large, legible, and undistorted while gentle 3D parallax gives true sculptural depth!
+   - Never route \`curvedBeam\` tubes directly across the front face of a \`glassCard\` or \`nodeBlock\`! Anchor beams cleanly to side/top edges (\`x ± width/2\`).
 2. **EXACT 16:9 CAMERA FRUSTUM & CAPTION SAFE ZONE (CRITICAL!)**:
    - Default camera FOV is \`42°\`, aspect \`16:9\`.
-   - At \`camera.position = [0, 1.8, 13.5]\` looking at \`[0, 0.3, 0]\`:
-     - Safe horizontal span at \`z = 0\` is \`x ∈ [-6.4, +6.4]\`.
-     - Safe vertical span at \`z = 0\` is \`y ∈ [-1.3, +2.9]\` (**KEEP ALL CARDS, NODES, GRIDS, AND METERS AT \`y >= -1.2\`** so nothing EVER dips into the bottom karaoke caption bar!).
-     - Place \`titleBanner\` cleanly near \`y = 2.85, z = -0.5\` (or hide it during close-up camera swoops so it never collides with cards!).
-   - Leave generous gaps between side-by-side cards/nodes: if two cards have \`width = 3.2\`, space their centers by AT LEAST \`4.0\` units in X (and if stacked in Y with \`height = 1.6\`, space centers by AT LEAST \`2.2\` units in Y)!
-   - **STAGGER BEATS CLEANLY**: When a chapter transitions from one visual diagram to another across beats, smoothly fade out & set \`group.visible = false\` on the previous beat's cards before bringing in the next beat's cards so they NEVER overlap on screen!
-   - NEVER place a \`badge\` or \`glassCard\` directly in front of or behind another visible card, ring, or node face along the camera's line of sight — always keep badges clearly separated above or to the side!
+   - At \`camera.position = [0, 1.8, 12.0]\` looking at \`[0, 0.1, 0]\`:
+     - Safe horizontal span at \`z = 0\` is \`x ∈ [-5.8, +5.8]\`.
+     - Safe vertical span at \`z = 0\` is \`y ∈ [-1.1, +2.2]\` (**KEEP ALL CARDS, NODES, GRIDS, AND METERS AT \`y >= -1.1\`** so nothing dips into bottom karaoke captions, and \`y <= 2.2\` so nothing collides with the top 2D HUD bar!).
+   - Leave generous gaps between side-by-side cards/nodes: if two cards have \`width = 3.2\`, space their centers by AT LEAST \`4.2\` units in X!
+   - **STAGGER BEATS CLEANLY**: When transitioning between stages across beats, fade out & set \`group.visible = false\` on previous beat elements before revealing new ones so they NEVER overlap on screen!
+   - NEVER place a \`badge\` directly in front of or behind another visible card, ring, or node face!
 3. **LIVING MOTION ON EVERY BEAT**:
    - Animate what the narrator is describing in real time: cubes filling/reorganizing, packets flying along 3D beams with shockwave arrivals, volumetric bars filling, 3D nodes pulsing & lifting, camera smoothly focusing on the exact node or code monolith being explained!
    - Keep total triangle count lean (< 8,000 tris — no high-subdivision spheres or hundreds of individual lights) so both 60fps browser playback and headless MP4 export render fast!`;
