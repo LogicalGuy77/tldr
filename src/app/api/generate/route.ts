@@ -2,7 +2,12 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { getServerSession } from "@/lib/auth";
 import { generateVideoPlan, type GenerationProgressEvent } from "@/lib/fireworks";
-import { startBackgroundGenerationJob } from "@/lib/jobs";
+import {
+  getActiveQueueCount,
+  MAX_GLOBAL_QUEUE,
+  QueueFullError,
+  startBackgroundGenerationJob,
+} from "@/lib/jobs";
 import {
   ModelRoutingModeSchema,
   NarratorToneSchema,
@@ -51,17 +56,33 @@ export async function POST(req: NextRequest) {
 
   // Resilient background job mode: returns jobId immediately so page refreshes / Wi-Fi blips never drop progress
   if (parsedBody.async) {
-    const job = await startBackgroundGenerationJob({
-      repoUrl: parsedBody.repoUrl,
-      mode: parsedBody.mode,
-      tone: parsedBody.tone,
-      routingMode: parsedBody.routingMode,
-      ttsProvider: parsedBody.ttsProvider,
-      skipAudio: parsedBody.skipAudio,
-      forceRefresh: parsedBody.forceRefresh,
-      createdByEmail: session.email,
-    });
-    return Response.json({ jobId: job.id, job }, { status: 202 });
+    try {
+      const job = await startBackgroundGenerationJob({
+        repoUrl: parsedBody.repoUrl,
+        mode: parsedBody.mode,
+        tone: parsedBody.tone,
+        routingMode: parsedBody.routingMode,
+        ttsProvider: parsedBody.ttsProvider,
+        skipAudio: parsedBody.skipAudio,
+        forceRefresh: parsedBody.forceRefresh,
+        createdByEmail: session.email,
+      });
+      return Response.json({ jobId: job.id, job }, { status: 202 });
+    } catch (err) {
+      if (err instanceof QueueFullError) {
+        return Response.json({ error: err.message }, { status: 429 });
+      }
+      throw err;
+    }
+  }
+
+  // Enforce the same max-5 global queue cap on synchronous SSE requests too
+  const activeCount = getActiveQueueCount();
+  if (activeCount >= MAX_GLOBAL_QUEUE) {
+    return Response.json(
+      { error: new QueueFullError(activeCount, MAX_GLOBAL_QUEUE).message },
+      { status: 429 }
+    );
   }
 
   const encoder = new TextEncoder();

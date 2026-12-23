@@ -262,11 +262,32 @@ async function synthesizeElevenLabs(
   };
 }
 
-function splitTextByCharLimit(text: string, maxChars = 1350): string[] {
-  const sentences = text
+function splitTextByCharLimit(text: string, maxChars = 420): string[] {
+  const rawSentences = text
     .split(/(?<=[.!?])\s+/)
     .map((s) => s.trim())
     .filter(Boolean);
+
+  // Break any ultra-long single sentence (> maxChars) at commas/semicolons/spaces cleanly
+  const sentences: string[] = [];
+  for (const s of rawSentences) {
+    if (s.length <= maxChars) {
+      sentences.push(s);
+    } else {
+      const clauses = s.split(/(?<=[,;:])\s+/);
+      let piece = "";
+      for (const cl of clauses) {
+        if (piece && piece.length + cl.length + 1 > maxChars) {
+          sentences.push(piece.trim());
+          piece = cl;
+        } else {
+          piece = piece ? `${piece} ${cl}` : cl;
+        }
+      }
+      if (piece.trim()) sentences.push(piece.trim());
+    }
+  }
+
   if (sentences.length <= 1) return [text.slice(0, maxChars)];
 
   const chunks: string[] = [];
@@ -308,26 +329,118 @@ function buildCalibratedWordTimings(
   });
 }
 
+async function measureAudioDurationSec(
+  buffer: Buffer,
+  mimeType: "audio/mpeg" | "audio/wav",
+  fallbackText: string
+): Promise<number> {
+  try {
+    const metadata = await parseBuffer(buffer, { mimeType });
+    if (metadata.format.duration && metadata.format.duration > 0.15) {
+      return metadata.format.duration;
+    }
+  } catch {
+    // Fallback below
+  }
+  if (mimeType === "audio/wav" && buffer.length > 44) {
+    // 48kHz 16-bit mono PCM = 96,000 bytes/sec
+    return Math.max(0.2, (buffer.length - 44) / 96_000);
+  }
+  const words = fallbackText.split(/\s+/).filter(Boolean).length;
+  return Math.max(1.8, words / 2.6);
+}
+
+let cachedFfmpegAvailable: boolean | null = null;
+async function isFfmpegAvailable(): Promise<boolean> {
+  if (cachedFfmpegAvailable !== null) return cachedFfmpegAvailable;
+  try {
+    await execFileAsync("ffmpeg", ["-version"], { timeout: 5000 });
+    cachedFfmpegAvailable = true;
+  } catch {
+    cachedFfmpegAvailable = false;
+  }
+  return cachedFfmpegAvailable;
+}
+
+/**
+ * Seamlessly concatenate uncompressed 48kHz WAV chunks with a subtle 140ms natural breath
+ * between chunks and encode once to crisp 128kbps 48kHz MP3 (zero raw-MP3 boundary pops!).
+ */
+async function joinWavChunksToStudioMp3(
+  wavBuffers: Buffer[],
+  gapSec = 0.14
+): Promise<Buffer> {
+  const id = crypto.randomBytes(6).toString("hex");
+  const workDir = path.join(os.tmpdir(), `tldr-dg-${id}`);
+  await fs.mkdir(workDir, { recursive: true });
+
+  try {
+    const args: string[] = ["-y", "-loglevel", "error"];
+    const filterParts: string[] = [];
+    const concatInputs: string[] = [];
+
+    for (let i = 0; i < wavBuffers.length; i++) {
+      const wavFile = path.join(workDir, `chunk_${i}.wav`);
+      await fs.writeFile(wavFile, wavBuffers[i]);
+      args.push("-i", wavFile);
+      concatInputs.push(`[${i}:a]`);
+      if (i < wavBuffers.length - 1 && gapSec > 0) {
+        const silTag = `[sil${i}]`;
+        filterParts.push(
+          `aevalsrc=0:channel_layout=mono:sample_rate=48000:duration=${gapSec}${silTag}`
+        );
+        concatInputs.push(silTag);
+      }
+    }
+
+    const outMp3 = path.join(workDir, "merged.mp3");
+    if (wavBuffers.length === 1) {
+      args.push("-ac", "1", "-ar", "48000", "-b:a", "128k", outMp3);
+    } else {
+      const filterGraph = `${filterParts.join(";")}${filterParts.length ? ";" : ""}${concatInputs.join("")}concat=n=${concatInputs.length}:v=0:a=1[outa]`;
+      args.push(
+        "-filter_complex",
+        filterGraph,
+        "-map",
+        "[outa]",
+        "-ac",
+        "1",
+        "-ar",
+        "48000",
+        "-b:a",
+        "128k",
+        outMp3
+      );
+    }
+
+    await execFileAsync("ffmpeg", args, { timeout: 60_000 });
+    return await fs.readFile(outMp3);
+  } finally {
+    await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
 async function synthesizeDeepgramChunk(
   chunkText: string,
   model: string,
-  apiKey: string
+  apiKey: string,
+  useWav48k: boolean
 ): Promise<Buffer> {
+  const query = useWav48k
+    ? `model=${encodeURIComponent(model)}&encoding=linear16&container=wav&sample_rate=48000`
+    : `model=${encodeURIComponent(model)}&encoding=mp3&bit_rate=48000`;
   let lastErr: unknown;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const res = await fetch(
-        `https://api.deepgram.com/v1/speak?model=${encodeURIComponent(model)}&encoding=mp3`,
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Token ${apiKey}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ text: chunkText }),
-          signal: AbortSignal.timeout(90_000),
-        }
-      );
+      const res = await fetch(`https://api.deepgram.com/v1/speak?${query}`, {
+        method: "POST",
+        headers: {
+          Authorization: `Token ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ text: chunkText }),
+        signal: AbortSignal.timeout(45_000),
+      });
 
       if (!res.ok) {
         const detail = await res.text().catch(() => "");
@@ -335,13 +448,13 @@ async function synthesizeDeepgramChunk(
       }
       const buf = Buffer.from(await res.arrayBuffer());
       if (buf.length < 256) {
-        throw new Error("Deepgram returned empty MP3 chunk");
+        throw new Error("Deepgram returned empty audio chunk");
       }
       return buf;
     } catch (err) {
       lastErr = err;
       if (attempt === 0) {
-        await new Promise((r) => setTimeout(r, 400));
+        await new Promise((r) => setTimeout(r, 350));
       }
     }
   }
@@ -365,8 +478,10 @@ async function synthesizeDeepgram(
       ? "aura-2-thalia-en"
       : "aura-2-arcas-en");
 
-  // Use up to 1,800 chars per request (Deepgram max is 2,000) so each chapter renders as ONE continuous studio take with natural paragraph prosody
-  const chunks = splitTextByCharLimit(text, 1800);
+  // Keep chunks strictly <= 420 chars (2-3 natural sentences) so Deepgram Aura-2 stays rock-solid
+  // without autoregressive stuttering, stretching, or voice breaking!
+  const chunks = splitTextByCharLimit(text, 420);
+  const useWav48k = await isFfmpegAvailable();
   const chunkBuffers: Buffer[] = new Array(chunks.length);
   const maxParallel = 3;
   let cursor = 0;
@@ -374,32 +489,44 @@ async function synthesizeDeepgram(
   const worker = async () => {
     while (cursor < chunks.length) {
       const idx = cursor++;
-      chunkBuffers[idx] = await synthesizeDeepgramChunk(chunks[idx], model, apiKey);
+      chunkBuffers[idx] = await synthesizeDeepgramChunk(
+        chunks[idx],
+        model,
+        apiKey,
+        useWav48k
+      );
     }
   };
   await Promise.all(
     Array.from({ length: Math.min(maxParallel, chunks.length) }, worker)
   );
 
+  const gapSec = useWav48k ? 0.14 : 0;
   const wordTimings: WordTiming[] = [];
   let offsetSec = 0;
   for (let i = 0; i < chunks.length; i++) {
-    const chunkDur = await measureMp3DurationSec(chunkBuffers[i], chunks[i]);
+    const chunkDur = await measureAudioDurationSec(
+      chunkBuffers[i],
+      useWav48k ? "audio/wav" : "audio/mpeg",
+      chunks[i]
+    );
     wordTimings.push(...buildCalibratedWordTimings(chunks[i], offsetSec, chunkDur));
-    offsetSec += chunkDur;
+    offsetSec += chunkDur + (i < chunks.length - 1 ? gapSec : 0);
   }
 
-  const audioBuffer = Buffer.concat(chunkBuffers);
+  const audioBuffer = useWav48k
+    ? await joinWavChunksToStudioMp3(chunkBuffers, gapSec)
+    : Buffer.concat(chunkBuffers);
   const durationSec = Math.max(
     await measureMp3DurationSec(audioBuffer, text),
-    offsetSec * 0.95
+    offsetSec * 0.96
   );
 
   return {
     audioBuffer,
     durationSec,
     provider: "deepgram",
-    voiceName: `${model} (Deepgram Aura-2)`,
+    voiceName: `${model} (Deepgram Aura-2${useWav48k ? " 48kHz" : ""})`,
     wordTimings,
   };
 }

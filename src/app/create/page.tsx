@@ -309,6 +309,11 @@ function CreateStudioContent() {
     );
   }
 
+  const activeQueueCount = recentJobs.filter(
+    (j) => j.status === "running" || j.status === "queued"
+  ).length;
+  const isQueueFull = activeQueueCount >= 5;
+
   return (
     <main className="mx-auto max-w-4xl px-6 py-12">
       <div className="mb-8">
@@ -489,12 +494,13 @@ function CreateStudioContent() {
         {/* Submit Row */}
         <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
           <p className="font-space text-[11px] text-soft">
-            Runs in the background — you can queue multiple repos or browse
-            Library freely.
+            {isQueueFull
+              ? "Queue is full (5/5 active). Wait for one video to finish before adding another."
+              : `Runs in the background (${activeQueueCount}/5 queue slots used) — browse Library freely.`}
           </p>
           <button
             type="submit"
-            disabled={isSubmitting}
+            disabled={isSubmitting || isQueueFull}
             className="inline-flex items-center gap-2 rounded-xl border-2 border-ink bg-sun px-7 py-3.5 font-space text-sm font-bold text-ink shadow-hard transition hover:-translate-x-0.5 hover:-translate-y-0.5 disabled:opacity-50"
           >
             {isSubmitting ? (
@@ -502,6 +508,8 @@ function CreateStudioContent() {
                 <Loader2 className="h-4 w-4 animate-spin" />
                 Adding to queue…
               </>
+            ) : isQueueFull ? (
+              <>Queue full (5/5)</>
             ) : isRunning ? (
               <>
                 <Play className="h-4 w-4 fill-current" />

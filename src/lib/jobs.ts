@@ -12,6 +12,18 @@ import {
   type JobStepRecord,
 } from "./supabase-db";
 
+export const MAX_GLOBAL_QUEUE = 5;
+
+export class QueueFullError extends Error {
+  readonly status = 429;
+  constructor(activeCount: number, maxSize = MAX_GLOBAL_QUEUE) {
+    super(
+      `The generation queue is full (${activeCount}/${maxSize} active jobs). Please wait for a video to finish before queuing another repository.`
+    );
+    this.name = "QueueFullError";
+  }
+}
+
 export interface EnrichedGenerationJob extends GenerationJobRow {
   queuePosition?: number; // 1 = next in line behind active job
 }
@@ -116,11 +128,27 @@ export async function listRecentGenerationJobs(
   });
 }
 
+export function getActiveQueueCount(): number {
+  let count = 0;
+  for (const jobId of activeJobIds) {
+    const j = memJobs.get(jobId);
+    if (j && (j.status === "running" || j.status === "queued")) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
 export async function startBackgroundGenerationJob(
   options: Omit<GeneratePlanOptions, "onProgress"> & {
     createdByEmail?: string | null;
   }
 ): Promise<EnrichedGenerationJob> {
+  const activeCount = getActiveQueueCount();
+  if (activeCount >= MAX_GLOBAL_QUEUE) {
+    throw new QueueFullError(activeCount, MAX_GLOBAL_QUEUE);
+  }
+
   const now = new Date().toISOString();
   const jobId = `job_${crypto.randomBytes(6).toString("hex")}`;
 

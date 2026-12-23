@@ -349,6 +349,20 @@ export async function enqueueMp4Export(
     await invalidateCachedExport(projectId);
   }
 
+  const activeExports =
+    queue.length + (globalState.__tldrExportRunning ? 1 : 0);
+  if (activeExports >= 5 && !queue.some((j) => j.projectId === projectId)) {
+    return {
+      projectId,
+      status: "error",
+      progress: 0,
+      message: "Export queue is full (5/5)",
+      error:
+        "The MP4 export queue is full (5/5 active renders). Please try again in a couple of minutes.",
+      updatedAt: new Date().toISOString(),
+    };
+  }
+
   const queued = setJob(projectId, {
     status: "queued",
     progress: 2,
