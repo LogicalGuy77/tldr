@@ -13,9 +13,35 @@ export async function generateMetadata(context: {
   if (!plan) {
     return { title: "Video Not Found — tldr;" };
   }
+  const title = `${plan.repo.owner}/${plan.repo.name} — Architecture Explainer | tldr;`;
+  const description = `${plan.repo.architecturePattern} — ${plan.hookQuestion}`;
+  const ogImage = `/v/${encodeURIComponent(id)}/opengraph-image`;
+
   return {
-    title: `${plan.repo.owner}/${plan.repo.name} — Architecture Explainer | tldr;`,
-    description: plan.hookQuestion,
+    title,
+    description,
+    openGraph: {
+      type: "article",
+      siteName: "tldr;",
+      url: `/v/${encodeURIComponent(id)}`,
+      title,
+      description,
+      images: [
+        {
+          url: ogImage,
+          width: 1200,
+          height: 630,
+          alt: `${plan.repo.owner}/${plan.repo.name} animated architecture explainer on tldr;`,
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      creator: "@HarshitNay80531",
+      images: [ogImage],
+    },
   };
 }
 

@@ -1,10 +1,39 @@
 import type { Metadata } from "next";
 import "./globals.css";
 
+const SITE_URL =
+  process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
+  "https://tldr-explainer-production.up.railway.app";
+
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: "tldr; — Visual Architecture Explainers for GitHub",
   description:
-    "Paste any GitHub URL to generate an animated, narrated architectural explainer video from first principles powered by Fireworks Ultra-Fast Nexus.",
+    "Paste any public GitHub URL to generate an animated, narrated 2D & 3D architectural explainer video from first principles with verified source walkthroughs.",
+  openGraph: {
+    type: "website",
+    siteName: "tldr;",
+    url: SITE_URL,
+    title: "tldr; — Understand any GitHub repo in one animated video",
+    description:
+      "Paste any public GitHub repository to generate an animated 2D & 3D architectural explainer video with studio narration and verified source code.",
+    images: [
+      {
+        url: "/opengraph-image",
+        width: 1200,
+        height: 630,
+        alt: "tldr; — Visual Architecture Explainers for GitHub",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "tldr; — Understand any GitHub repo in one animated video",
+    description:
+      "Paste any public GitHub repository to generate an animated 2D & 3D architectural explainer video with studio narration and verified source code.",
+    creator: "@HarshitNay80531",
+    images: ["/opengraph-image"],
+  },
 };
 
 const GOOGLE_FONTS_HREF =
