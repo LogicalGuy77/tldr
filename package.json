@@ -19,6 +19,7 @@
     "@remotion/transitions": "^4.0.550",
     "elkjs": "^0.12.2",
     "lucide-react": "^0.475.0",
+    "mp4-muxer": "^5.2.2",
     "msedge-tts": "^2.1.1",
     "music-metadata": "^13.6.1",
     "next": "^15.5.31",

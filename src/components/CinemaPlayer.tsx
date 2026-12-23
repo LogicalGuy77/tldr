@@ -18,6 +18,11 @@ import {
 } from "lucide-react";
 import type { ArchNode, VerifiedCodeSpotlight, VideoPlan } from "@/lib/schema";
 import {
+  canExportClientSide,
+  exportVideoClientSide,
+  triggerBlobDownload,
+} from "@/lib/client-mp4-export";
+import {
   CodePlaneComposition,
   type CodePlaneCompositionProps,
 } from "@/remotion/CodePlaneComposition";
@@ -56,6 +61,8 @@ export const CinemaPlayer: React.FC<CinemaPlayerProps> = ({
     progress: 0,
     message: "Export MP4",
   });
+  const clientExportAbortRef = useRef<AbortController | null>(null);
+  const [isClientExporting, setIsClientExporting] = useState(false);
 
   const [inspectedNode, setInspectedNode] = useState<ArchNode | null>(null);
   const [inspectedSpotlight, setInspectedSpotlight] =
@@ -87,8 +94,9 @@ export const CinemaPlayer: React.FC<CinemaPlayerProps> = ({
     };
   }, [plan.id]);
 
-  // Poll export status while active
+  // Poll server export status ONLY while a server export is active
   useEffect(() => {
+    if (isClientExporting) return;
     if (
       exportState.status !== "queued" &&
       exportState.status !== "bundling" &&
@@ -131,18 +139,93 @@ export const CinemaPlayer: React.FC<CinemaPlayerProps> = ({
       }
     }, 1800);
     return () => clearInterval(timer);
-  }, [exportState.status, plan.id]);
+  }, [exportState.status, isClientExporting, plan.id]);
+
+  function handleCancelClientExport() {
+    clientExportAbortRef.current?.abort();
+    clientExportAbortRef.current = null;
+    setIsClientExporting(false);
+    setExportState({
+      status: "idle",
+      progress: 0,
+      message: "Export cancelled",
+    });
+  }
 
   async function handleExportMp4() {
     if (exportState.status === "ready" && exportState.downloadUrl) {
-      window.location.href = exportState.downloadUrl;
+      if (exportState.downloadUrl.startsWith("blob:")) {
+        const a = document.createElement("a");
+        a.href = exportState.downloadUrl;
+        a.download = `tldr-${plan.repo.owner}-${plan.repo.name}.mp4`.replace(
+          /[^a-zA-Z0-9._-]/g,
+          "-"
+        );
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+      } else {
+        window.location.href = exportState.downloadUrl;
+      }
       return;
     }
+
+    // 1. Prefer instant hardware-accelerated Client-Side WebCodecs MP4 Export (0% Railway CPU/RAM!)
+    const clientSupported = await canExportClientSide(plan);
+    if (clientSupported) {
+      const controller = new AbortController();
+      clientExportAbortRef.current = controller;
+      setIsClientExporting(true);
+      setExportState({
+        status: "rendering",
+        progress: 2,
+        message: "Starting hardware GPU export in your browser…",
+      });
+
+      try {
+        const { blob, filename } = await exportVideoClientSide(plan, {
+          showCaptions,
+          enableAmbient,
+          enableSfx,
+          signal: controller.signal,
+          onProgress: (p) => {
+            setExportState({
+              status: "rendering",
+              progress: p.progress,
+              message: p.message,
+            });
+          },
+        });
+        triggerBlobDownload(blob, filename);
+        const objectUrl = URL.createObjectURL(blob);
+        setExportState({
+          status: "ready",
+          progress: 100,
+          message: "MP4 downloaded!",
+          downloadUrl: objectUrl,
+          sizeBytes: blob.size,
+        });
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        setExportState({
+          status: "error",
+          progress: 0,
+          message: "Browser export failed",
+          error: err instanceof Error ? err.message : "Client export error",
+        });
+      } finally {
+        setIsClientExporting(false);
+        clientExportAbortRef.current = null;
+      }
+      return;
+    }
+
+    // 2. Fallback: Server-side Railway export (for Safari/Firefox without WebCodecs or legacy Manim videos)
     try {
       setExportState({
         status: "queued",
         progress: 2,
-        message: "Queueing MP4 render...",
+        message: "Queueing server MP4 render...",
       });
       const res = await fetch(
         `/api/projects/${encodeURIComponent(plan.id)}/export`,
@@ -373,7 +456,18 @@ export const CinemaPlayer: React.FC<CinemaPlayerProps> = ({
                 : exportState.message}
             </span>
             {isExportBusy && (
-              <span className="text-soft">{exportState.progress}%</span>
+              <div className="flex items-center gap-3">
+                <span className="text-soft">{exportState.progress}%</span>
+                {isClientExporting && (
+                  <button
+                    type="button"
+                    onClick={handleCancelClientExport}
+                    className="border border-ink bg-paper px-2 py-0.5 text-[10px] font-bold text-ink hover:bg-sun"
+                  >
+                    Cancel
+                  </button>
+                )}
+              </div>
             )}
           </div>
           {isExportBusy && (
