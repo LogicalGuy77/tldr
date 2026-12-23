@@ -2,8 +2,35 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Clock, Film, Play, Plus, Search, Trash2, Zap } from "lucide-react";
+import {
+  ArrowRight,
+  Clock,
+  Film,
+  Loader2,
+  Play,
+  Plus,
+  Search,
+  Trash2,
+  Zap,
+} from "lucide-react";
 import { Navbar } from "@/components/Navbar";
+
+interface ActiveJobCard {
+  id: string;
+  status: "queued" | "running" | "complete" | "error";
+  repo_url: string;
+  mode: string;
+  queuePosition?: number;
+  steps?: Array<{ label: string; detail?: string }>;
+  updated_at: string;
+}
+
+function repoSlugFromUrl(url: string): string {
+  return url
+    .replace(/^https?:\/\/github\.com\//i, "")
+    .replace(/\.git$/i, "")
+    .replace(/\/+$/, "");
+}
 
 interface LibraryProject {
   id: string;
@@ -39,6 +66,7 @@ function formatDate(iso: string): string {
 
 export default function LibraryPage() {
   const [projects, setProjects] = useState<LibraryProject[]>([]);
+  const [activeJobs, setActiveJobs] = useState<ActiveJobCard[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -46,9 +74,10 @@ export default function LibraryPage() {
 
   async function loadProjects() {
     try {
-      const [projRes, authRes] = await Promise.all([
-        fetch("/api/projects"),
+      const [projRes, authRes, jobsRes] = await Promise.all([
+        fetch("/api/projects", { cache: "no-store" }),
         fetch("/api/auth"),
+        fetch("/api/jobs", { cache: "no-store" }),
       ]);
       if (projRes.ok) {
         const data = (await projRes.json()) as { projects?: LibraryProject[] };
@@ -60,6 +89,14 @@ export default function LibraryPage() {
         };
         setIsMember(authData.user?.role === "member");
       }
+      if (jobsRes.ok) {
+        const jobsData = (await jobsRes.json()) as { jobs?: ActiveJobCard[] };
+        setActiveJobs(
+          (jobsData.jobs ?? []).filter(
+            (j) => j.status === "running" || j.status === "queued"
+          )
+        );
+      }
     } finally {
       setLoading(false);
     }
@@ -68,6 +105,33 @@ export default function LibraryPage() {
   useEffect(() => {
     void loadProjects();
   }, []);
+
+  // Auto-refresh active jobs & pull newly finished videos into the library automatically
+  useEffect(() => {
+    if (activeJobs.length === 0) return;
+    const prevCount = activeJobs.length;
+    const timer = setInterval(async () => {
+      try {
+        const res = await fetch("/api/jobs", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = (await res.json()) as { jobs?: ActiveJobCard[] };
+        const live = (data.jobs ?? []).filter(
+          (j) => j.status === "running" || j.status === "queued"
+        );
+        setActiveJobs(live);
+        if (live.length < prevCount) {
+          const pRes = await fetch("/api/projects", { cache: "no-store" });
+          if (pRes.ok) {
+            const pData = (await pRes.json()) as { projects?: LibraryProject[] };
+            setProjects(pData.projects ?? []);
+          }
+        }
+      } catch {
+        // ignore transient network blips
+      }
+    }, 3500);
+    return () => clearInterval(timer);
+  }, [activeJobs.length]);
 
   async function handleDelete(e: React.MouseEvent, id: string) {
     e.preventDefault();
@@ -135,6 +199,59 @@ export default function LibraryPage() {
             </Link>
           </div>
         </div>
+
+        {/* Live Background Generation Queue Strip */}
+        {activeJobs.length > 0 && (
+          <section className="mb-8 rounded-2xl border-2 border-ink bg-card p-5 shadow-hard">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <div className="inline-flex items-center gap-2 font-space text-xs font-bold uppercase tracking-wider text-berry">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                In progress ({activeJobs.length})
+              </div>
+              <span className="font-space text-[11px] text-soft">
+                Processed one at a time in FIFO order — safe to browse freely
+              </span>
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {activeJobs.map((job) => {
+                const lastStep =
+                  job.steps && job.steps.length > 0
+                    ? job.steps[job.steps.length - 1]
+                    : null;
+                return (
+                  <Link
+                    key={job.id}
+                    href={`/create?job=${encodeURIComponent(job.id)}`}
+                    className="flex items-center justify-between gap-3 rounded-xl border-2 border-ink/20 bg-paper/70 px-4 py-3 transition hover:border-ink hover:bg-sun/30"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="truncate font-display text-base font-extrabold text-ink">
+                          {repoSlugFromUrl(job.repo_url)}
+                        </span>
+                        <span
+                          className={`shrink-0 rounded-md border border-ink/30 px-2 py-0.5 font-space text-[10px] font-bold uppercase ${
+                            job.status === "running"
+                              ? "bg-pink text-white"
+                              : "bg-sun text-ink"
+                          }`}
+                        >
+                          {job.status === "running"
+                            ? "Generating"
+                            : `Queued #${job.queuePosition ?? 1}`}
+                        </span>
+                      </div>
+                      <p className="mt-1 truncate font-space text-[11px] text-soft">
+                        {lastStep?.label || "Waiting in background queue…"}
+                      </p>
+                    </div>
+                    <ArrowRight className="h-4 w-4 shrink-0 text-berry" />
+                  </Link>
+                );
+              })}
+            </div>
+          </section>
+        )}
 
         {/* Grid */}
         {loading ? (

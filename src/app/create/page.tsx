@@ -33,6 +33,26 @@ interface ProgressStep {
   elapsedMs?: number;
 }
 
+interface QueueJobItem {
+  id: string;
+  status: "queued" | "running" | "complete" | "error";
+  repo_url: string;
+  mode: string;
+  project_id: string | null;
+  error: string | null;
+  queuePosition?: number;
+  steps: ProgressStep[];
+  created_at: string;
+  updated_at: string;
+}
+
+function repoSlug(url: string): string {
+  return url
+    .replace(/^https?:\/\/github\.com\//i, "")
+    .replace(/\.git$/i, "")
+    .replace(/\/+$/, "");
+}
+
 const MODE_OPTIONS: Array<{
   id: VideoMode;
   title: string;
@@ -87,10 +107,12 @@ function CreateStudioContent() {
   const [forceRefresh, setForceRefresh] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
 
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [isRunning, setIsRunning] = useState(false);
   const [activeJobId, setActiveJobId] = useState<string | null>(
     searchParams.get("job")
   );
+  const [recentJobs, setRecentJobs] = useState<QueueJobItem[]>([]);
   const [steps, setSteps] = useState<ProgressStep[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [completedProjectId, setCompletedProjectId] = useState<string | null>(null);
@@ -127,6 +149,40 @@ function CreateStudioContent() {
     if (qJob && qJob !== activeJobId) setActiveJobId(qJob);
   }, [searchParams, activeJobId]);
 
+  // Keep the studio's background queue list synced so navigating away & returning ALWAYS shows active/queued jobs!
+  useEffect(() => {
+    if (!authChecked) return;
+    let cancelled = false;
+
+    const refreshQueue = async () => {
+      try {
+        const res = await fetch("/api/jobs", { cache: "no-store" });
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as { jobs?: QueueJobItem[] };
+        const list = data.jobs ?? [];
+        setRecentJobs(list);
+        // If user came back to bare /create while a job is running/queued, auto-attach to it!
+        if (!activeJobId && !searchParams.get("job")) {
+          const live = list.find(
+            (j) => j.status === "running" || j.status === "queued"
+          );
+          if (live) {
+            setActiveJobId(live.id);
+          }
+        }
+      } catch {
+        // ignore transient errors
+      }
+    };
+
+    void refreshQueue();
+    const timer = setInterval(() => void refreshQueue(), 4000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [authChecked, activeJobId, searchParams]);
+
   // Resilient polling loop: reconnects cleanly across refreshes and transient Wi-Fi blips
   useEffect(() => {
     if (!activeJobId) return;
@@ -135,6 +191,7 @@ function CreateStudioContent() {
     setError(null);
 
     const poll = async () => {
+      let sawActiveState = false;
       while (!cancelled) {
         try {
           const res = await fetch(`/api/jobs/${encodeURIComponent(activeJobId)}`, {
@@ -159,13 +216,18 @@ function CreateStudioContent() {
             };
             if (cancelled) return;
             const job = data.job;
+            if (job.status === "running" || job.status === "queued") {
+              sawActiveState = true;
+            }
             if (job.repo_url) setRepoUrl(job.repo_url);
             setSteps(job.steps ?? []);
 
             if (job.status === "complete" && job.project_id) {
               setCompletedProjectId(job.project_id);
               setIsRunning(false);
-              router.push(`/v/${job.project_id}`);
+              if (sawActiveState) {
+                router.push(`/v/${job.project_id}`);
+              }
               return;
             }
             if (job.status === "error") {
@@ -189,11 +251,10 @@ function CreateStudioContent() {
 
   async function handleGenerate(e: React.FormEvent) {
     e.preventDefault();
-    if (!repoUrl.trim() || isRunning) return;
+    if (!repoUrl.trim() || isSubmitting) return;
 
-    setIsRunning(true);
+    setIsSubmitting(true);
     setError(null);
-    setSteps([]);
     setCompletedProjectId(null);
 
     try {
@@ -213,17 +274,27 @@ function CreateStudioContent() {
 
       const data = (await res.json().catch(() => ({}))) as {
         jobId?: string;
+        job?: QueueJobItem;
         error?: string;
       };
       if (!res.ok || !data.jobId) {
         throw new Error(data.error || `Request failed (${res.status})`);
       }
 
+      if (data.job) {
+        setRecentJobs((prev) => [
+          data.job!,
+          ...prev.filter((j) => j.id !== data.job!.id),
+        ]);
+      }
+      setSteps(data.job?.steps ?? []);
       setActiveJobId(data.jobId);
+      setIsRunning(true);
       router.replace(`/create?job=${encodeURIComponent(data.jobId)}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to start video job");
-      setIsRunning(false);
+    } finally {
+      setIsSubmitting(false);
     }
   }
 
@@ -416,16 +487,25 @@ function CreateStudioContent() {
         </div>
 
         {/* Submit Row */}
-        <div className="flex flex-wrap items-center justify-end gap-4 pt-2">
+        <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
+          <p className="font-space text-[11px] text-soft">
+            Runs in the background — you can queue multiple repos or browse
+            Library freely.
+          </p>
           <button
             type="submit"
-            disabled={isRunning}
+            disabled={isSubmitting}
             className="inline-flex items-center gap-2 rounded-xl border-2 border-ink bg-sun px-7 py-3.5 font-space text-sm font-bold text-ink shadow-hard transition hover:-translate-x-0.5 hover:-translate-y-0.5 disabled:opacity-50"
           >
-            {isRunning ? (
+            {isSubmitting ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" />
-                Directing explainer…
+                Adding to queue…
+              </>
+            ) : isRunning ? (
+              <>
+                <Play className="h-4 w-4 fill-current" />
+                Queue another video
               </>
             ) : (
               <>
@@ -436,6 +516,81 @@ function CreateStudioContent() {
           </button>
         </div>
       </form>
+
+      {/* Active & Recent Background Queue */}
+      {recentJobs.length > 0 && (
+        <section className="mt-6 rounded-3xl border-2 border-ink bg-card p-5 shadow-hard">
+          <div className="mb-3 flex items-center justify-between">
+            <span className="font-space text-xs font-bold uppercase tracking-wider text-berry">
+              Background queue &amp; recent jobs
+            </span>
+            <span className="font-space text-[11px] text-soft">
+              FIFO single-worker queue (OOM-safe)
+            </span>
+          </div>
+          <div className="space-y-2">
+            {recentJobs.slice(0, 6).map((j) => {
+              const selected = j.id === activeJobId;
+              const lastStep =
+                j.steps && j.steps.length > 0
+                  ? j.steps[j.steps.length - 1]
+                  : null;
+              return (
+                <div
+                  key={j.id}
+                  onClick={() => {
+                    setActiveJobId(j.id);
+                    router.replace(`/create?job=${encodeURIComponent(j.id)}`);
+                  }}
+                  className={`flex cursor-pointer flex-wrap items-center justify-between gap-2 rounded-xl border-2 px-4 py-2.5 text-xs transition ${
+                    selected
+                      ? "border-ink bg-sun/40"
+                      : "border-ink/15 bg-paper/60 hover:border-ink/50"
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="truncate font-display text-sm font-extrabold text-ink">
+                        {repoSlug(j.repo_url)}
+                      </span>
+                      <span
+                        className={`rounded-md border border-ink/25 px-2 py-0.5 font-space text-[10px] font-bold uppercase ${
+                          j.status === "running"
+                            ? "bg-pink text-white"
+                            : j.status === "queued"
+                            ? "bg-sun text-ink"
+                            : j.status === "complete"
+                            ? "bg-[#c9e0a5] text-ink"
+                            : "bg-danger/15 text-danger"
+                        }`}
+                      >
+                        {j.status === "queued"
+                          ? `Queued #${j.queuePosition ?? 1}`
+                          : j.status}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 truncate font-space text-[11px] text-soft">
+                      {j.status === "error"
+                        ? j.error || "Failed"
+                        : lastStep?.label || "Waiting in queue…"}
+                    </div>
+                  </div>
+                  {j.status === "complete" && j.project_id ? (
+                    <Link
+                      href={`/v/${j.project_id}`}
+                      onClick={(e) => e.stopPropagation()}
+                      className="inline-flex items-center gap-1 rounded-lg border-2 border-ink bg-pink px-3 py-1 font-space text-[11px] font-bold text-white"
+                    >
+                      Watch
+                      <ArrowRight className="h-3 w-3" />
+                    </Link>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Error Banner */}
       {error && (

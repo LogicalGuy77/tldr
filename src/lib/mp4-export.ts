@@ -271,11 +271,14 @@ async function processQueue(): Promise<void> {
           message: `Rendering ${composition.durationInFrames} frames at ${Math.round(composition.width * exportScale)}x${Math.round(composition.height * exportScale)}@30fps...`,
         });
 
-        // Memory-safe settings tuned for cloud containers (concurrency: 1, exact 1280x720 via 2/3, capped cache, WebGL swangle for 3D Remotion)
+        // Memory-safe + fast settings tuned for cloud containers (concurrency: 1, exact 1280x720, JPEG capture + veryfast x264)
         await renderMedia({
           composition,
           serveUrl,
           codec: "h264",
+          x264Preset: "veryfast",
+          imageFormat: "jpeg",
+          jpegQuality: 90,
           outputLocation,
           inputProps,
           scale: exportScale,

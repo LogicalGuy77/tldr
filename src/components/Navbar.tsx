@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LogIn, LogOut, Plus } from "lucide-react";
+import { Loader2, LogIn, LogOut, Plus } from "lucide-react";
 import { TldrLogo } from "./TldrLogo";
 
 interface SessionUser {
@@ -13,11 +13,18 @@ interface SessionUser {
   role: "member" | "guest";
 }
 
+interface ActiveJobBrief {
+  id: string;
+  status: "queued" | "running" | "complete" | "error";
+  repo_url: string;
+}
+
 export const Navbar: React.FC = () => {
   const pathname = usePathname();
   const router = useRouter();
   const [user, setUser] = useState<SessionUser | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [activeJobs, setActiveJobs] = useState<ActiveJobBrief[]>([]);
 
   useEffect(() => {
     let active = true;
@@ -34,6 +41,39 @@ export const Navbar: React.FC = () => {
       });
     return () => {
       active = false;
+    };
+  }, [pathname]);
+
+  // Lightweight live queue indicator across all pages
+  useEffect(() => {
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    const checkJobs = async () => {
+      try {
+        const res = await fetch("/api/jobs", { cache: "no-store" });
+        if (res.ok && !cancelled) {
+          const data = (await res.json()) as { jobs?: ActiveJobBrief[] };
+          const live = (data.jobs ?? []).filter(
+            (j) => j.status === "running" || j.status === "queued"
+          );
+          setActiveJobs(live);
+          // Poll every 4s while jobs are active, every 15s when idle
+          timer = setTimeout(checkJobs, live.length > 0 ? 4000 : 15000);
+          return;
+        }
+      } catch {
+        // ignore transient errors
+      }
+      if (!cancelled) {
+        timer = setTimeout(checkJobs, 12000);
+      }
+    };
+
+    void checkJobs();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
     };
   }, [pathname]);
 
@@ -80,8 +120,23 @@ export const Navbar: React.FC = () => {
           })}
         </nav>
 
-        {/* Right: Auth + Create CTA */}
+        {/* Right: Live Queue Pill + Auth + Create CTA */}
         <div className="flex items-center gap-2.5">
+          {activeJobs.length > 0 && (
+            <Link
+              href={`/create?job=${encodeURIComponent(activeJobs[0].id)}`}
+              className="inline-flex items-center gap-1.5 rounded-full border-2 border-ink bg-pink/15 px-3 py-1 font-space text-[11px] font-bold text-berry transition hover:bg-sun hover:text-ink"
+              title="View active background video generation queue"
+            >
+              <Loader2 className="h-3 w-3 animate-spin" />
+              <span>
+                {activeJobs.length === 1
+                  ? "1 generating"
+                  : `${activeJobs.length} in queue`}
+              </span>
+            </Link>
+          )}
+
           {loaded && user ? (
             <div className="flex items-center gap-2">
               <div className="hidden items-center gap-2 rounded-full border-2 border-ink bg-card py-1 pl-1.5 pr-3 sm:flex">

@@ -200,3 +200,24 @@ export async function getJobRow(jobId: string): Promise<GenerationJobRow | null>
     return null;
   }
 }
+
+export async function listJobRows(limit = 16): Promise<GenerationJobRow[] | null> {
+  const cfg = getRestConfig();
+  if (!cfg) return null;
+
+  try {
+    const res = await fetch(
+      `${cfg.url}/rest/v1/tldr_jobs?select=*&order=created_at.desc&limit=${limit}`,
+      {
+        headers: restHeaders(cfg.serviceKey),
+        cache: "no-store",
+        signal: AbortSignal.timeout(8_000),
+      }
+    );
+    if (!res.ok) return null;
+    const data = (await res.json()) as GenerationJobRow[];
+    return Array.isArray(data) ? data : null;
+  } catch {
+    return null;
+  }
+}
